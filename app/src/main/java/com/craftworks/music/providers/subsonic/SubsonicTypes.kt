@@ -1,18 +1,22 @@
 package com.craftworks.music.providers.subsonic
 
 import androidx.compose.runtime.Immutable
-import com.craftworks.music.data.model.ExplicitStatus
+import com.craftworks.music.data.model.AlbumArtistInfo
 import com.craftworks.music.data.model.GainInfo
+import com.craftworks.music.data.model.Lyric
+import com.craftworks.music.data.model.Lyrics
 import com.craftworks.music.data.model.MediaModel
 import com.craftworks.music.data.model.ProviderType
+import com.craftworks.music.data.model.SyncedWord
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.util.Locale.getDefault
 
 @Serializable
 data class SubsonicProviderData(
     var url: String,
     var username: String,
-    var credentials: String? = null,
+    var password: String,
     var allowSelfSignedCert: Boolean = false,
 )
 
@@ -25,6 +29,7 @@ data class SubsonicResponse(
 @Serializable
 data class SubsonicBody(
     val status: String,
+    val type: String,
     val version: String,
     val error: SubsonicError? = null,
 
@@ -40,18 +45,23 @@ data class SubsonicBody(
 
     // Albums
     val albumList: SubsonicAlbumList? = null,
+    val albumList2: SubsonicAlbumList? = null,
     val album: SubsonicAlbum? = null,
 
     // Artists
     val artists: SubsonicArtistIndexList? = null,
     val artist: SubsonicArtist? = null,
+    val artistInfo: SubsonicArtistInfo? = null,
 
-    //Internet radio station
+    // Internet radio station
     val internetRadioStations: SubsonicInternetRadioStationList? = null,
 
-    //Playlist
+    // Playlist
     val playlist: SubsonicPlaylist? = null,
     val playlists: SubsonicPlaylistList? = null,
+
+    // Lyrics
+    val lyricsList: SubsonicLyricsList? = null,
 )
 
 @Serializable
@@ -125,7 +135,7 @@ data class SubsonicSong(
     val replayGain: SubsonicReplayGain? = null,
     val channelCount: Int? = 2,
     val samplingRate: Int? = 0,
-    val explicitStatus: String? = "",
+    val explicitStatus: String? = null,
     val displayArtist: String? = null,
     val displayAlbumArtist: String? = null,
 
@@ -133,8 +143,12 @@ data class SubsonicSong(
     var media: String? = null,
     val trackIndex: Int? = 0,
     var starred: String? = null,
+    val userRating: Int? = null,
 ) {
     fun toMediaModel(providerId: String): MediaModel.Song = MediaModel.Song(
+        id = id,
+        providerId = providerId,
+        providerType = ProviderType.SUBSONIC,
         album = this.album,
         albumArtistName = this.artist,
         albumArtists = this.artists.map { it.toMediaModel(providerId) },
@@ -143,6 +157,7 @@ data class SubsonicSong(
         artists = this.artists.map { it.toMediaModel(providerId) },
         bitDepth = this.bitDepth,
         bitRate = this.bitrate,
+        format = format?.uppercase(getDefault()),
         bpm = this.bpm,
         channels = this.channelCount,
         comment = this.comment,
@@ -152,7 +167,7 @@ data class SubsonicSong(
         discNumber = this.discNumber ?: 1,
         discSubtitle = null,
         durationMs = this.duration * 1000,
-        explicitStatus = null,
+        explicit = this.explicitStatus?.let { it == "explicit"},
         gain = GainInfo(replayGain?.albumPeak?.toDouble(), replayGain?.trackGain?.toDouble()),
         genres = this.genres?.map { MediaModel.Genre(name = it.name) } ?: listOf(),
         imageId = this.imageUrl,
@@ -177,12 +192,8 @@ data class SubsonicSong(
         trackSubtitle = null,
         updatedAt = null,
         userFavorite = !this.starred.isNullOrEmpty(),
-        userRating = null
-    ).apply {
-        this.id = this@SubsonicSong.id
-        this.providerId = providerId
-        this.providerType = ProviderType.SUBSONIC
-    }
+        userRating = this.userRating
+    )
 }
 
 @Serializable
@@ -223,19 +234,16 @@ data class SubsonicAlbum(
     val song: List<SubsonicSong>? = null
 ) {
     fun toMediaModel(providerId: String): MediaModel.Album {
-        val domainExplicitStatus = when (this.explicitStatus?.lowercase()) {
-            "explicit" -> ExplicitStatus.EXPLICIT
-            "clean" -> ExplicitStatus.CLEAN
-            else -> null
-        }
-
         return MediaModel.Album(
+            id = id,
+            providerId = providerId,
+            providerType = ProviderType.SUBSONIC,
             albumArtistName = displayArtist,
             artists = this.artists?.map { it.toMediaModel(providerId) } ?: emptyList(),
             comment = null,
             createdAt = this.created,
-            durationMs = this.duration,
-            explicitStatus = domainExplicitStatus,
+            durationMs = this.duration * 1000,
+            explicit = this.explicitStatus?.let { it == "explicit"},
             genres = this.genres?.map { MediaModel.Genre(name = it.name) } ?: listOf(),
             imageId = this.coverArt,
             imageUrl = this.coverArt,
@@ -262,11 +270,7 @@ data class SubsonicAlbum(
             userFavorite = !this.starred.isNullOrEmpty(),
             userRating = this.userRating,
             version = this.version
-        ).apply {
-            this.id = this@SubsonicAlbum.id
-            this.providerId = providerId
-            this.providerType = ProviderType.SUBSONIC
-        }
+        )
     }
 }
 
@@ -331,18 +335,36 @@ data class SubsonicArtist(
 ) {
     fun toMediaModel(providerId: String): MediaModel.Artist {
         return MediaModel.Artist(
+            id = this@SubsonicArtist.id,
+            providerId = providerId,
+            providerType = ProviderType.SUBSONIC,
             albumCount = albumCount,
             imageId = coverArt,
-            imageUrl = artistImageUrl ?: coverArt,
+            imageUrl = artistImageUrl,
             mbz = musicBrainzId,
             name = name,
             userFavorite = !this.starred.isNullOrEmpty()
-        ).apply {
-            this.id = this@SubsonicArtist.id
-            this.providerId = providerId
-            this.providerType = ProviderType.SUBSONIC
-        }
+        )
     }
+}
+
+@Immutable
+@Serializable
+data class SubsonicArtistInfo(
+    val biography: String? = null,
+    val musicBrainzId: String? = null,
+    val lastFmUrl: String? = null,
+    val smallImageUrl: String? = null,
+    val mediumImageUrl: String? = null,
+    val largeImageUrl: String? = null,
+    val similarArtist: List<SubsonicArtist>? = null
+) {
+    fun toArtistInfo(providerId: String): AlbumArtistInfo =
+        AlbumArtistInfo(
+            biography = biography,
+            imageUrl = largeImageUrl,
+            similarArtists = similarArtist?.map { it.toMediaModel(providerId) }
+        )
 }
 
 @Serializable
@@ -368,17 +390,16 @@ data class SubsonicInternetRadioStation(
 ) {
     fun toMediaModel(providerId: String): MediaModel.InternetRadioStation {
         return MediaModel.InternetRadioStation(
+            id = id,
+            providerId = providerId,
+            providerType = ProviderType.SUBSONIC,
             homepageUrl = homePageUrl,
             imageId = coverArt,
             imageUrl = coverArt,
             name = name,
             streamUrl = streamUrl,
             uploadedImage = null
-        ).apply {
-            this.id = this@SubsonicInternetRadioStation.id
-            this.providerId = providerId
-            this.providerType = ProviderType.SUBSONIC
-        }
+        )
     }
 }
 
@@ -406,6 +427,9 @@ data class SubsonicPlaylist(
 ) {
     fun toMediaModel(providerId: String): MediaModel.Playlist {
         return MediaModel.Playlist(
+            id = id,
+            providerId = providerId,
+            providerType = ProviderType.SUBSONIC,
             name = this.name,
             description = this.comment,
             durationMs = this.duration * 1000,
@@ -415,10 +439,106 @@ data class SubsonicPlaylist(
             isPublic = this.public,
             songCount = this.songCount,
             uploadedImage = null
-        ).apply {
-            this.id = this@SubsonicPlaylist.id
-            this.providerId = providerId
-            this.providerType = ProviderType.SUBSONIC
-        }
+        )
     }
 }
+
+@Serializable
+data class SubsonicLyricsList(
+    val structuredLyrics: List<SubsonicStructuredLyrics> = emptyList()
+)
+
+@Serializable
+data class SubsonicStructuredLyrics(
+    val lang: String? = null,
+    val synced: Boolean,
+    val offset: Int? = null,
+    val displayArtist: String? = null,
+    val displayTitle: String? = null,
+    val line: List<SubsonicLine> = emptyList(),
+    // Added in Version 2 (songLyrics extension)
+    val kind: String? = null,
+    val agents: List<SubsonicAgent>? = null,
+    val cueLine: List<SubsonicCueLine>? = null
+) {
+    fun toLyrics(): Lyrics {
+        val lyricOffset = offset ?: 0
+
+        // Unsynced
+        if (!synced) {
+            return Lyrics(
+                wordSynced = false, synced = false, lines = listOf(
+                    Lyric(
+                        startMs = -1,
+                        text = line.map { it.value }
+                    )
+                ))
+        }
+
+        // V2
+        if (!cueLine.isNullOrEmpty()) {
+            return Lyrics(wordSynced = true, synced = true, lines = cueLine.map { cLine ->
+                Lyric(
+                    startMs = cLine.start + lyricOffset,
+                    endMs = cLine.end?.plus(lyricOffset),
+                    text = listOf(cLine.value),
+                    words = cLine.cue.mapIndexed { index, cue ->
+                        val lineBytes = cLine.value.toByteArray(Charsets.UTF_8)
+                        val cueByteEnd = cLine.cue.getOrNull(index + 1)?.byteStart?.minus(1) ?: cue.byteEnd
+                        val cueBytes = lineBytes.sliceArray(cue.byteStart..cueByteEnd)
+
+                        SyncedWord(
+                            text = String(cueBytes, Charsets.UTF_8),
+                            startMs = cue.start + lyricOffset,
+                            endMs = cue.end?.plus(lyricOffset)
+                        )
+                    }
+                )
+            }.sortedBy { it.startMs })
+        }
+
+        // V1
+        return Lyrics(
+            wordSynced = false, synced = true, lines = line
+                .groupBy { (it.start ?: 0) + lyricOffset }
+                .map { (timestamp, lines) ->
+                    Lyric(
+                        startMs = timestamp,
+                        text = lines.map { it.value }
+                    )
+                }
+                .sortedBy { it.startMs }
+        )
+    }
+}
+
+@Serializable
+data class SubsonicLine(
+    val start: Int? = null,
+    val value: String
+)
+
+@Serializable
+data class SubsonicAgent(
+    val id: String,
+    val name: String? = null,
+    val role: String? = null
+)
+
+@Serializable
+data class SubsonicCueLine(
+    val start: Int,
+    val end: Int? = null,
+    val index: Int,
+    val value: String,
+    val agentId: String? = null,
+    val cue: List<SubsonicCue> = emptyList()
+)
+
+@Serializable
+data class SubsonicCue(
+    val start: Int,
+    val end: Int? = null,
+    val byteStart: Int,
+    val byteEnd: Int
+)

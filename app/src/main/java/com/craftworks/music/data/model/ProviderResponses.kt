@@ -1,11 +1,8 @@
 package com.craftworks.music.data.model
 
 data class AuthenticationResponse(
-    val credential: String,
     val isAdmin: Boolean? = null,
-    val ndCredential: String? = null,
-    val userId: String? = null,
-    val username: String
+    val providerType: ProviderType
 )
 data class ImageRequest(
     val cacheKey: String,
@@ -13,10 +10,6 @@ data class ImageRequest(
     val headers: Map<String, String>? = null,
     val url: String
 )
-sealed interface LyricsResponse {
-    data class Plain(val text: String) : LyricsResponse
-    data class Synchronized(val lines: List<Pair<Double, String>>) : LyricsResponse
-}
 data class GetQueueResponse(
     val changed: String,
     val changedBy: String,

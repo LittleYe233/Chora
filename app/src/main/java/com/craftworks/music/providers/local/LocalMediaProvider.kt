@@ -17,7 +17,7 @@ import com.craftworks.music.data.model.GenreListSort
 import com.craftworks.music.data.model.GetQueueResponse
 import com.craftworks.music.data.model.ImageRequest
 import com.craftworks.music.data.model.LibraryType
-import com.craftworks.music.data.model.LyricsResponse
+import com.craftworks.music.data.model.Lyrics
 import com.craftworks.music.data.model.MediaModel
 import com.craftworks.music.data.model.MediaQuery
 import com.craftworks.music.data.model.MusicFolder
@@ -104,7 +104,7 @@ class LocalMediaProvider(var providerData: LocalProviderData) : MediaProvider() 
         username: String,
         password: String
     ): AuthenticationResponse {
-        return AuthenticationResponse(credential = password, username = username)
+        return AuthenticationResponse(providerType = ProviderType.LOCAL_FOLDER)
     }
 
     override suspend fun createFavorite(
@@ -164,15 +164,11 @@ class LocalMediaProvider(var providerData: LocalProviderData) : MediaProvider() 
         id: String,
         limit: Int?
     ): AlbumArtistInfo? {
-        TODO("Not yet implemented")
+        return null // No artist info for local provider
     }
 
     override suspend fun getAlbumArtistList(query: MediaQuery.AlbumArtistListQuery): List<MediaModel.Artist> {
         return LocalUtils.getLocalAlbumArtists(appContext, id, query.musicFolderId?:data.libraries.filter { it.second }.map { it.first.name })
-    }
-
-    override suspend fun getAlbumArtistListCount(query: MediaQuery.AlbumArtistListQuery): Int {
-        TODO("Not yet implemented")
     }
 
     override suspend fun getAlbumDetail(id: String): MediaModel.Album {
@@ -211,6 +207,9 @@ class LocalMediaProvider(var providerData: LocalProviderData) : MediaProvider() 
                 val genres = songs.firstOrNull()?.genres
 
                 return MediaModel.Album(
+                    id = id,
+                    providerId = this@LocalMediaProvider.id,
+                    providerType = ProviderType.LOCAL_FOLDER,
                     albumArtistName = artistName,
                     durationMs = totalDuration,
                     genres = genres?:emptyList(),
@@ -218,11 +217,7 @@ class LocalMediaProvider(var providerData: LocalProviderData) : MediaProvider() 
                     releaseYear = year,
                     songs = songs,
                     songCount = songs.size
-                ).apply {
-                    this.id = id
-                    this.providerId = this@LocalMediaProvider.id
-                    this.providerType = ProviderType.LOCAL_FOLDER
-                }
+                )
             }
         }
 
@@ -250,10 +245,6 @@ class LocalMediaProvider(var providerData: LocalProviderData) : MediaProvider() 
         return PagingUtils.paginate(albums, query.limit, query.startIndex)
     }
 
-    override suspend fun getAlbumListCount(query: MediaQuery.AlbumListQuery): Int {
-        TODO("Not yet implemented")
-    }
-
     override suspend fun getAlbumRadio(
         albumId: String,
         count: Int?
@@ -262,10 +253,6 @@ class LocalMediaProvider(var providerData: LocalProviderData) : MediaProvider() 
     }
 
     override suspend fun getArtistList(query: MediaQuery.ArtistListQuery): List<MediaModel.Artist> {
-        TODO("Not yet implemented")
-    }
-
-    override suspend fun getArtistListCount(query: MediaQuery.ArtistListQuery): Int {
         TODO("Not yet implemented")
     }
 
@@ -324,8 +311,9 @@ class LocalMediaProvider(var providerData: LocalProviderData) : MediaProvider() 
         return emptyList()
     }
 
-    override suspend fun getLyrics(songId: String): LyricsResponse {
-        TODO("Not yet implemented")
+    override suspend fun getLyrics(songId: String): List<Lyrics> {
+        //TODO("Not yet implemented")
+        return emptyList()
     }
 
     override suspend fun getMusicFolderList(): List<MusicFolder> = data.libraries.map { it.first }
@@ -337,10 +325,6 @@ class LocalMediaProvider(var providerData: LocalProviderData) : MediaProvider() 
     override suspend fun getPlaylistList(query: MediaQuery.PlaylistListQuery): List<MediaModel.Playlist> {
         // TODO: Manage with this a db
         return emptyList()
-    }
-
-    override suspend fun getPlaylistListCount(query: MediaQuery.PlaylistListQuery): Int {
-        TODO("Not yet implemented")
     }
 
     override suspend fun getPlaylistSongList(id: String): List<MediaModel.Song> {
@@ -387,10 +371,6 @@ class LocalMediaProvider(var providerData: LocalProviderData) : MediaProvider() 
         val songs = LocalUtils.getLocalSongs(appContext, id, sortOrder, folders)
 
         return PagingUtils.paginate(songs, query.limit, query.startIndex)
-    }
-
-    override suspend fun getSongListCount(query: MediaQuery.SongListQuery): Int {
-        TODO("Not yet implemented")
     }
 
     override fun getStreamUrl(

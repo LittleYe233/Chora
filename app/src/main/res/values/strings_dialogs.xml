@@ -28,10 +28,10 @@
         <string name="Source_Local">Local Folder</string>
         <!-- Local -->
             <string name="Label_Local_Directory">Directory:</string>
-        <!-- Navidrome -->
-            <string name="Label_Navidrome_URL">Navidrome URL:</string>
-            <string name="Label_Navidrome_Username">Username:</string>
-            <string name="Label_Navidrome_Password">Password:</string>
+        <!-- Server -->
+            <string name="Label_Server_URL">Server URL:</string>
+            <string name="Label_Server_Username">Username:</string>
+            <string name="Label_Server_Password">Password:</string>
             <string name="Label_Allow_Self_Signed_Certs">Allow self-signed certs</string>
 
     <!-- LRCLIB Dialog -->
@@ -66,8 +66,15 @@
     <!-- Sorting -->
     <string name="Label_Total_Songs">All songs loaded — %1$d in library</string>
     <string name="Label_Total_Songs_Detail">All songs loaded — library: %1$s, loaded: %2$d</string>
+    <string name="Label_Sorting">Sort By</string>
+    <string name="Label_Sort_Album_Artist">Album Artist</string>
+    <string name="Label_Sort_Play_Count">Play Count</string>
+    <string name="Label_Sort_Name">Name</string>
+    <string name="Label_Sort_Random">Random</string>
+    <string name="Label_Sort_Recently_Added">Recently Added</string>
     <string name="Label_Sort_Alphabetical">Alphabetical</string>
     <string name="Label_Sort_Starred">Starred</string>
+    <string name="Label_Sort_Recently_Played">Recently Played</string>
 
     <!-- Favorites -->
     <string name="Label_Toggle_Favorites">Toggle Favorites</string>

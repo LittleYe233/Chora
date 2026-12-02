@@ -1,9 +1,10 @@
 package com.craftworks.music.data.model
 
 import android.os.Bundle
-import android.util.Log
 import androidx.core.net.toUri
+import androidx.media.utils.MediaConstants.METADATA_KEY_IS_EXPLICIT
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.StarRating
 import com.craftworks.music.R
 import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.providers.MediaProvider
@@ -11,21 +12,24 @@ import kotlinx.serialization.Serializable
 
 abstract class MediaModel()
 {
-    lateinit var providerId: String
-    lateinit var providerType: ProviderType
-    lateinit var id: String
+    abstract val providerId: String
+    abstract val providerType: ProviderType
+    abstract val id: String
 
     fun getProvider(): MediaProvider? {
         return MediaProviderManager.getProvider(providerId)
     }
 
-    class Album(
+    data class Album(
+        override val id: String,
+        override val providerId: String,
+        override val providerType: ProviderType,
         val albumArtistName: String? = "Unknown Artist",
         val artists: List<Artist> = listOf(),
         val comment: String? = null,
         val createdAt: String? = null,
         val durationMs: Int = 0,
-        val explicitStatus: ExplicitStatus? = null,
+        val explicit: Boolean? = null,
         val genres: List<Genre> = listOf(),
         val imageId: String? = null,
         val imageUrl: String? = null,
@@ -36,7 +40,7 @@ abstract class MediaModel()
         val name: String,
         val originalDate: String? = null,
         val originalYear: Int? = null,
-        val participants: Map<String, List<RelatedArtist>> = mapOf(),
+        val participants: Map<String, List<Artist>> = mapOf(),
         val playCount: Double? = null,
         val recordLabels: List<String> = listOf(),
         val releaseDate: String? = null,
@@ -64,7 +68,7 @@ abstract class MediaModel()
                     .setAlbumTitle(this.name)
                     .setDisplayTitle(this.name)
                     .setAlbumArtist(this.albumArtistName)
-                    .setArtworkUri(this.imageUrl?.let { provider?.getImageUrl(it, LibraryType.ALBUM)?.toUri() })
+                    .setArtworkUri(this.imageId?.let { provider?.getImageUrl(it, LibraryType.ALBUM)?.toUri() })
                     .setRecordingYear(this.releaseYear)
                     .setDurationMs(this.durationMs.toLong())
                     .setIsBrowsable(true)
@@ -90,7 +94,10 @@ abstract class MediaModel()
     }
 
     @Serializable
-    class Artist(
+    data class Artist(
+        override val id: String,
+        override val providerId: String,
+        override val providerType: ProviderType,
         val albumCount: Int? = null,
         val biography: String? = null,
         val durationMs: Int? = null,
@@ -101,7 +108,7 @@ abstract class MediaModel()
         val mbz: String? = null,
         val name: String,
         val playCount: Double? = null,
-        val similarArtists: List<RelatedArtist> = emptyList(),
+        val similarArtists: List<Artist> = emptyList(),
         val songCount: Int? = null,
         val uploadedImage: String? = null,
         val userFavorite: Boolean? = null,
@@ -124,7 +131,11 @@ abstract class MediaModel()
         }
     }
 
-    class Folder(
+    data class Folder(
+        override val id: String,
+        override val providerId: String,
+        override val providerType: ProviderType,
+
         val children: Children? = null,
 
         val imageId: String? = null,
@@ -140,15 +151,18 @@ abstract class MediaModel()
     }
 
     @Serializable
-    class Genre(
+    data class Genre(
         val albumCount: Int? = null,
         val imageId: String? = null,
         val imageUrl: String? = null,
         val name: String,
         val songCount: Int? = null
-    ) : MediaModel()
+    )
 
-    class InternetRadioStation(
+    data class InternetRadioStation(
+        override val id: String,
+        override val providerId: String,
+        override val providerType: ProviderType,
         val homepageUrl: String?,
         val imageId: String? = null,
         val imageUrl: String? = null,
@@ -185,7 +199,10 @@ abstract class MediaModel()
         }
     }
 
-    class Playlist(
+    data class Playlist(
+        override val id: String,
+        override val providerId: String,
+        override val providerType: ProviderType,
         val description: String? = null,
         val durationMs: Int? = null,
         val genres: List<Genre> = emptyList(),
@@ -209,7 +226,7 @@ abstract class MediaModel()
                 MediaMetadata.Builder()
                     .setTitle(this.name)
                     .setDescription(this.description)
-                    .setArtworkUri(this.imageUrl?.let { provider?.getImageUrl(it, LibraryType.PLAYLIST)?.toUri() })
+                    .setArtworkUri(this.imageId?.let { provider?.getImageUrl(it, LibraryType.PLAYLIST)?.toUri() })
                     .setIsBrowsable(true)
                     .setIsPlayable(false)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
@@ -231,55 +248,11 @@ abstract class MediaModel()
         }
     }
 
-    class QueueSong(
-        val album: String?,
-        val albumArtistName: String,
-        val albumArtists: List<RelatedArtist>,
-        val albumId: String,
-        val artistName: String,
-        val artists: List<RelatedArtist>,
-        val bitDepth: Int?,
-        val bitRate: Int,
-        val bpm: Int?,
-        val channels: Int?,
-        val comment: String?,
-        val compilation: Boolean?,
-        val container: String?,
-        val createdAt: String,
-        val discNumber: Int,
-        val discSubtitle: String?,
-        val durationMs: Int,
-        val explicitStatus: ExplicitStatus?,
-        val gain: GainInfo?,
-        val genres: List<Genre>,
-        val imageId: String?,
-        val imageUrl: String?,
-        val lastPlayedAt: String?,
-        val lyrics: String?,
-        val mbzRecordingId: String?,
-        val mbzTrackId: String?,
-        val name: String,
-        val participants: Map<String, List<RelatedArtist>>?,
-        val path: String?,
-        val peak: GainInfo?,
-        val playCount: Int,
-        val playlistItemId: String?,
-        val releaseDate: String?,
-        val releaseYear: Int?,
-        val sampleRate: Int?,
-        val size: Int,
-        val sortName: String,
-        val tags: Map<String, List<String>>?,
-        val trackNumber: Int,
-        val trackSubtitle: String?,
-        val updatedAt: String,
-        val userFavorite: Boolean,
-        val userRating: Int?,
-        val uniqueId: String
-    ) : MediaModel()
-
     @Serializable
-    class Song(
+    data class Song(
+        override val id: String,
+        override val providerId: String,
+        override val providerType: ProviderType,
         val album: String? = null,
         val albumArtistName: String? = null,
         val albumArtists: List<Artist> = listOf(),
@@ -288,6 +261,7 @@ abstract class MediaModel()
         val artists: List<Artist> = listOf(),
         val bitDepth: Int? = null,
         val bitRate: Int? = null,
+        val format: String? = null,
         val bpm: Int? = null,
         val channels: Int? = null,
         val comment: String? = null,
@@ -297,7 +271,7 @@ abstract class MediaModel()
         val discNumber: Int,
         val discSubtitle: String? = null,
         val durationMs: Int,
-        val explicitStatus: ExplicitStatus? = null,
+        val explicit: Boolean? = null,
         val gain: GainInfo? = null,
         val genres: List<Genre> = listOf(),
         val imageId: String? = null,
@@ -307,7 +281,7 @@ abstract class MediaModel()
         val mbzRecordingId: String? = null,
         val mbzTrackId: String? = null,
         val name: String,
-        val participants: Map<String, List<RelatedArtist>>? = null,
+        val participants: Map<String, List<Artist>>? = null,
         val path: String? = null,
         val peak: GainInfo? = null,
         val playCount: Int? = null,
@@ -341,6 +315,12 @@ abstract class MediaModel()
                     .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
                     .setDurationMs(this.durationMs.toLong())
                     .setGenre(this.genres.joinToString { it.name })
+                    .apply {
+                        if (this@Song.userRating != null)
+                            setUserRating(StarRating(5, this@Song.userRating.toFloat()))
+                        else
+                            setUserRating(StarRating(5))
+                    }
                     .setExtras(
                         Bundle().apply {
                             putString("id", this@Song.id)
@@ -348,7 +328,11 @@ abstract class MediaModel()
                             putInt("providerType", this@Song.providerType.ordinal)
                             putString("albumId", this@Song.albumId)
                             putString("imageId", this@Song.imageId)
-                            putBoolean("userFavorite", this@Song.userFavorite?:false)
+                            putString("format", this@Song.format)
+                            putLong("bitrate", this@Song.bitRate?.toLong() ?: 0)
+                            putBoolean("userFavorite", this@Song.userFavorite ?: false)
+                            putBoolean(METADATA_KEY_IS_EXPLICIT, this@Song.explicit == true)
+                            putString("lyricsArtist", if (this@Song.artists.isNotEmpty()) this@Song.artists[0].name else this@Song.artistName)
                         }
                     )
                     .build()
@@ -370,6 +354,10 @@ val MediaMetadata.providerId: String?
 
 val MediaMetadata.providerType: Int?
     get() = extras?.getInt("providerType")
+
+val MediaMetadata.favorite: Boolean?
+    get() = extras?.getBoolean("userFavorite")
+
 
 fun MediaMetadata.getProvider(): MediaProvider? {
     return MediaProviderManager.getProvider(extras?.getString("providerId")?:"")

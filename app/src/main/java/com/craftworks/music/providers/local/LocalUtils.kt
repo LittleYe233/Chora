@@ -3,8 +3,6 @@ package com.craftworks.music.providers.local
 import android.content.Context
 import android.os.Build
 import android.provider.MediaStore
-import androidx.core.database.getIntOrNull
-import androidx.core.database.getStringOrNull
 import com.craftworks.music.data.model.MediaModel
 
 object LocalUtils {
@@ -13,11 +11,16 @@ object LocalUtils {
         val contentResolver = context.contentResolver
         val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
 
+        val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Audio.Media.RELATIVE_PATH
+        } else {
+            MediaStore.Audio.Media.DATA
+        }
 
         val selectionBuilder = StringBuilder("${MediaStore.Audio.Media.IS_MUSIC} != 0 AND (")
         folders.forEachIndexed { index, _ ->
             if (index > 0) selectionBuilder.append(" OR ")
-            selectionBuilder.append("${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?")
+            selectionBuilder.append("$pathColumn LIKE ?")
         }
         selectionBuilder.append(")")
 
@@ -47,7 +50,8 @@ object LocalUtils {
         val projection = arrayOf(
             MediaStore.Audio.Albums._ID,
             MediaStore.Audio.Albums.ALBUM,
-            MediaStore.Audio.Albums.ARTIST
+            MediaStore.Audio.Albums.ARTIST,
+            MediaStore.Audio.Albums.LAST_YEAR
         )
 
         val albumIdsInFolders = if (folders.isNotEmpty()) {
@@ -89,7 +93,8 @@ object LocalUtils {
             MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.YEAR,
-            MediaStore.Audio.Media.DURATION
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.MIME_TYPE
         ).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 add(MediaStore.Audio.Media.BITRATE)
@@ -122,7 +127,8 @@ object LocalUtils {
             MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.YEAR,
-            MediaStore.Audio.Media.DURATION
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.MIME_TYPE
         ).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 add(MediaStore.Audio.Media.BITRATE)

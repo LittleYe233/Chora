@@ -4,11 +4,12 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.StarRating
 import com.craftworks.music.data.model.MediaQuery
 import com.craftworks.music.data.model.ProviderType
 import com.craftworks.music.data.model.SongListSort
 import com.craftworks.music.data.model.SortOrder
-import androidx.media3.common.StarRating
+import com.craftworks.music.data.model.id
 import com.craftworks.music.data.repository.SongRepository
 import com.craftworks.music.managers.DataRefreshManager
 import com.craftworks.music.managers.MediaProviderManager
@@ -18,6 +19,7 @@ import com.craftworks.music.managers.preload.SongsPreloadScheduler
 import com.craftworks.music.managers.settings.LocalDataSettingsManager
 import com.craftworks.music.managers.settings.PlaybackSettingsManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -281,10 +283,15 @@ class SongsScreenViewModel @Inject constructor(
         }
     }
 
+    private var getSongsJob: Job? = null
     fun getSongs() {
-        viewModelScope.launch {
-            _isLoading.value = true
-            coroutineScope {
+        // A new load supersedes an in-flight one (favorites toggled, refresh,
+        // provider switch): cancel it instead of publishing a stale result.
+        getSongsJob?.cancel()
+
+        getSongsJob = viewModelScope.launch {
+            try {
+                _isLoading.value = true
                 val key = currentKey()
                 val songs = songRepository.getSongs(
                     MediaQuery.SongListQuery(
@@ -316,8 +323,9 @@ class SongsScreenViewModel @Inject constructor(
                     sessionCache[key] = songs.toMutableList()
                     _allSongs.value = songs
                 }
+            } finally {
+                _isLoading.value = false
             }
-            _isLoading.value = false
         }
     }
 
@@ -379,9 +387,9 @@ class SongsScreenViewModel @Inject constructor(
         rating: Int,
     ) {
         val song =_allSongs.value.firstOrNull {
-            it.mediaMetadata.extras?.getString("navidromeID") == songId
+            it.mediaMetadata.id == songId
         } ?: _searchResults.value.first {
-            it.mediaMetadata.extras?.getString("navidromeID") == songId
+            it.mediaMetadata.id == songId
         }
 
         val maxStars = (song.mediaMetadata.userRating as? StarRating)?.maxStars ?: 5

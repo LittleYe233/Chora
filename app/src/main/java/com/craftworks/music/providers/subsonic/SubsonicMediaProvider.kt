@@ -1,6 +1,8 @@
 package com.craftworks.music.providers.subsonic
 
 import android.content.Context
+import android.util.Log
+import com.craftworks.music.BuildConfig
 import com.craftworks.music.R
 import com.craftworks.music.data.model.AlbumArtistDetailResponse
 import com.craftworks.music.data.model.AlbumArtistInfo
@@ -13,7 +15,7 @@ import com.craftworks.music.data.model.GenreListSort
 import com.craftworks.music.data.model.GetQueueResponse
 import com.craftworks.music.data.model.ImageRequest
 import com.craftworks.music.data.model.LibraryType
-import com.craftworks.music.data.model.LyricsResponse
+import com.craftworks.music.data.model.Lyrics
 import com.craftworks.music.data.model.MediaModel
 import com.craftworks.music.data.model.MediaQuery
 import com.craftworks.music.data.model.MusicFolder
@@ -21,6 +23,7 @@ import com.craftworks.music.data.model.PlaylistListSort
 import com.craftworks.music.data.model.PlaylistRules
 import com.craftworks.music.data.model.ProviderFeatures
 import com.craftworks.music.data.model.ProviderInfo
+import com.craftworks.music.data.model.ProviderType
 import com.craftworks.music.data.model.ScrobbleEvent
 import com.craftworks.music.data.model.ScrobbleMediaType
 import com.craftworks.music.data.model.SearchResponse
@@ -55,7 +58,8 @@ import javax.net.ssl.X509TrustManager
 
 @Serializable
 @SerialName("subsonic")
-class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvider() {
+open class SubsonicMediaProvider : MediaProvider() {
+    lateinit var providerData: SubsonicProviderData
     companion object {
         private val ALBUM_ARTIST_SORT_BINDING = mapOf<AlbumArtistListSort, (MediaModel.Artist) -> Comparable<*>?>(
             AlbumArtistListSort.ALBUM_COUNT to { it.albumCount },
@@ -88,54 +92,55 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
 
     @Transient
     override val featureFlags: ProviderFeatures = _featureFlags
+    @Transient
     override val supportedAlbumSort: List<AlbumListSort> = listOf(
         AlbumListSort.ALBUM_ARTIST,
-        AlbumListSort.ID,
         AlbumListSort.PLAY_COUNT,
         AlbumListSort.NAME,
         AlbumListSort.RANDOM,
         AlbumListSort.RECENTLY_ADDED,
         AlbumListSort.RECENTLY_PLAYED,
-        AlbumListSort.FAVORITED,
-        AlbumListSort.YEAR,
     )
+    @Transient
     override val supportedAlbumArtistSort: List<AlbumArtistListSort> = listOf(
         AlbumArtistListSort.ALBUM_COUNT,
         AlbumArtistListSort.FAVORITED,
         AlbumArtistListSort.NAME,
         AlbumArtistListSort.RATING,
     )
+    @Transient
     override val supportedArtistSort: List<ArtistListSort> = listOf(
         ArtistListSort.ALBUM_COUNT,
         ArtistListSort.FAVORITED,
         ArtistListSort.NAME,
         ArtistListSort.RATING,
     )
+    @Transient
     override val supportedGenreSort: List<GenreListSort> = listOf(GenreListSort.NAME)
+    @Transient
     override val supportedPlaylistSort: List<PlaylistListSort> = listOf(
         PlaylistListSort.DURATION,
         PlaylistListSort.NAME,
         PlaylistListSort.SONG_COUNT,
         PlaylistListSort.UPDATED_AT,
     )
+    @Transient
     override val supportedSongSort: List<SongListSort> = listOf(SongListSort.NAME)
 
     @Transient
-    private var choraVersion: String = ""
+    protected val choraVersion: String = BuildConfig.VERSION_NAME
+
     private val ktorfit: Ktorfit by lazy {
         val ktorClient = HttpClient(OkHttp) {
             install(createClientPlugin("SubsonicAuthParams") {
                 onRequest { request, _ ->
-                    if (_salt == null) {
-                        val credentials = providerData.credentials ?: throw Exception("Must authenticate first")
-                        val delimiter = credentials.indexOf(':')
-                        _salt = credentials.substring(0, delimiter)
-                        _token = credentials.substring(delimiter + 1)
-                    }
+                    val salt = StringUtils.generateSalt(8)
+                    val token = StringUtils.md5Hash(providerData.password + salt)
+
                     request.url.parameters.apply {
-                        append("u", providerData.username ?: "")
-                        append("t", _token ?: "")
-                        append("s", _salt ?: "")
+                        append("u", providerData.username)
+                        append("t", token)
+                        append("s", salt)
                         append("v", choraVersion)
                         append("c", "Chora")
                         append("f", "json")
@@ -189,7 +194,8 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
     private var _token: String? = null
 
     override fun init(context: Context) {
-        choraVersion = context.packageManager.getPackageInfo(context.packageName,0).versionName ?: ""
+        _salt = StringUtils.generateSalt(8)
+        _token = StringUtils.md5Hash(providerData.password + _salt)
     }
 
     override suspend fun addToPlaylist(
@@ -204,21 +210,23 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
         password: String
     ): AuthenticationResponse {
         providerData.username = username
+        providerData.password = password
+
         _salt = StringUtils.generateSalt(8)
-        _token = StringUtils.md5Hash(password + _salt)
-        providerData.credentials = "$_salt:$_token"
+        _token = StringUtils.md5Hash(providerData.password + _salt)
 
         val res = try {
-            service.getMusicFolderList()
+            service.ping()
         } catch (e: Exception) {
-            throw Exception("Failed to get music folders", e)
+            throw Exception("Failed to ping provider", e)
         }
 
         return AuthenticationResponse(
-            credential = providerData.credentials!!,
             isAdmin = res.subsonicResponse.user?.adminRole ?: false,
-            userId = res.subsonicResponse.user?.username,
-            username = username
+            providerType = when (res.subsonicResponse.type) {
+                "navidrome" -> ProviderType.NAVIDROME
+                else -> ProviderType.SUBSONIC
+            }
         )
     }
 
@@ -226,7 +234,23 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
         ids: List<String>,
         type: LibraryType
     ): Boolean {
-        TODO("Not yet implemented")
+        val res = when (type) {
+            LibraryType.SONG -> {
+                service.star(ids, null, null)
+            }
+
+            LibraryType.ALBUM -> {
+                service.star(null, ids, null)
+            }
+
+            LibraryType.ARTIST -> {
+                service.star(null, null, ids)
+            }
+
+            else -> return false
+        }
+
+        return res.subsonicResponse.status == "ok"
     }
 
     override suspend fun createInternetRadioStation(
@@ -252,15 +276,31 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
         ids: List<String>,
         type: LibraryType
     ): Boolean {
-        TODO("Not yet implemented")
+        val res = when (type) {
+            LibraryType.SONG -> {
+                service.unstar(ids, null, null)
+            }
+
+            LibraryType.ALBUM -> {
+                service.unstar(null, ids, null)
+            }
+
+            LibraryType.ARTIST -> {
+                service.unstar(null, null, ids)
+            }
+
+            else -> return false
+        }
+
+        return res.subsonicResponse.status == "ok"
     }
 
     override suspend fun deleteInternetRadioStation(id: String): Boolean {
-        TODO("Not yet implemented")
+        return service.deleteInternetRadioStation(id).subsonicResponse.status == "ok"
     }
 
     override suspend fun deletePlaylist(id: String): Boolean {
-        TODO("Not yet implemented")
+        return service.deletePlaylist(id).subsonicResponse.status == "ok"
     }
 
     override suspend fun getAlbumArtistDetail(id: String): AlbumArtistDetailResponse {
@@ -272,11 +312,13 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
         id: String,
         limit: Int?
     ): AlbumArtistInfo? {
-        TODO("Not yet implemented")
+        return service.getArtistInfo(id = id, count = limit).subsonicResponse.artistInfo?.toArtistInfo(this.id)
     }
 
     override suspend fun getAlbumArtistList(query: MediaQuery.AlbumArtistListQuery): List<MediaModel.Artist> {
-        var artists = (service.getArtists(query.musicFolderId?.map { it.toInt() }).subsonicResponse.artists?.index ?: emptyList())
+        var artists = (service.getArtists(
+            musicFolderId = query.musicFolderId?.map { it.toInt() } ?: data.libraries.filter { it.second }.map { it.first.id.toInt() },
+        ).subsonicResponse.artists?.index ?: emptyList())
             .flatMap { it.artist }
             .map { it.toMediaModel(id) }
 
@@ -288,11 +330,11 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
             artists = artists.filter { it.userFavorite == query.favorite }
         }
 
-        return PagingUtils.sortAndPaginate(artists, sortBy = ALBUM_ARTIST_SORT_BINDING[query.sortBy]?:{it.name}, sortOrder = query.sortOrder)
-    }
-
-    override suspend fun getAlbumArtistListCount(query: MediaQuery.AlbumArtistListQuery): Int {
-        TODO("Not yet implemented")
+        return PagingUtils.sortAndPaginate(
+            artists,
+            sortBy = ALBUM_ARTIST_SORT_BINDING[query.sortBy] ?: { it.name },
+            sortOrder = query.sortOrder
+        )
     }
 
     override suspend fun getAlbumDetail(id: String): MediaModel.Album {
@@ -317,7 +359,7 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
                     albumOffset = query.startIndex,
                     artistCount = 0,
                     artistOffset = 0,
-                    musicFolderId = query.musicFolderId?.map { it.toInt() },
+                    musicFolderId = query.musicFolderId?.map { it.toInt() } ?: data.libraries.filter { it.second }.map { it.first.id.toInt() },
                     query = query.searchTerm,
                     songCount = 0,
                     songOffset = 0
@@ -345,13 +387,18 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
             }
         }
 
-        val type = when (query.sortBy) {
+        var type = when (query.sortBy) {
+            AlbumListSort.ALBUM_ARTIST -> "alphabeticalByArtist"
+            AlbumListSort.NAME -> "alphabeticalByName"
             AlbumListSort.RECENTLY_PLAYED -> "recent"
             AlbumListSort.RECENTLY_ADDED -> "newest"
             AlbumListSort.PLAY_COUNT -> "frequent"
             AlbumListSort.RANDOM -> "random"
-            else -> "random"
+            else -> "alphabeticalByName"
         }
+
+        if (query.favorite == true)
+            type = "starred"
 
         val res = try {
             service.getAlbumList(
@@ -361,17 +408,13 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
                 fromYear = fromYear,
                 toYear = toYear,
                 genre = query.genreIds?.firstOrNull(),
-                musicFolderId = query.musicFolderId?.map { it.toInt() }
+                musicFolderId = query.musicFolderId?.map { it.toInt() } ?: data.libraries.filter { it.second }.map { it.first.id.toInt() },
             )
         } catch (e: Exception) {
             throw Exception("Failed to get album list", e)
         }
 
-        return res.subsonicResponse.albumList?.album?.map { it.toMediaModel(this.id) } ?: emptyList()
-    }
-
-    override suspend fun getAlbumListCount(query: MediaQuery.AlbumListQuery): Int {
-        TODO("Not yet implemented")
+        return res.subsonicResponse.albumList2?.album?.map { it.toMediaModel(this.id) } ?: emptyList()
     }
 
     override suspend fun getAlbumRadio(
@@ -382,10 +425,6 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
     }
 
     override suspend fun getArtistList(query: MediaQuery.ArtistListQuery): List<MediaModel.Artist> {
-        TODO("Not yet implemented")
-    }
-
-    override suspend fun getArtistListCount(query: MediaQuery.ArtistListQuery): Int {
         TODO("Not yet implemented")
     }
 
@@ -436,7 +475,6 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
         urlBuilder?.addQueryParameter("s", _salt ?: "")
         urlBuilder?.addQueryParameter("c", "Chora")
         urlBuilder?.addQueryParameter("v", choraVersion)
-
         return urlBuilder?.build()?.toString() ?: ""
     }
 
@@ -446,8 +484,11 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
             ?.map { it.toMediaModel(id) } ?: emptyList()
     }
 
-    override suspend fun getLyrics(songId: String): LyricsResponse {
-        TODO("Not yet implemented")
+    override suspend fun getLyrics(songId: String): List<Lyrics> {
+        return service.getLyricsBySongId(songId, true)
+            .subsonicResponse.lyricsList?.structuredLyrics
+            ?.filter { it.kind == "main" || it.kind == null }
+            ?.map { it.toLyrics() }.orEmpty()
     }
 
     override suspend fun getMusicFolderList(): List<MusicFolder> {
@@ -484,10 +525,6 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
             PLAYLIST_SORT_BINDING[query.sortBy] ?: { it.name },
             query.sortOrder
         ).map { it.toMediaModel(id) }
-    }
-
-    override suspend fun getPlaylistListCount(query: MediaQuery.PlaylistListQuery): Int {
-        TODO("Not yet implemented")
     }
 
     override suspend fun getPlaylistSongList(id: String): List<MediaModel.Song> {
@@ -529,7 +566,7 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
                 albumOffset = 0,
                 artistCount = 0,
                 artistOffset = 0,
-                musicFolderId = query.musicFolderId?.map { it.toInt() },
+                musicFolderId = query.musicFolderId?.map { it.toInt() } ?: data.libraries.filter { it.second }.map { it.first.id.toInt() },
                 query = query.searchTerm,
                 songCount = query.limit ?: 20,
                 songOffset = query.startIndex
@@ -539,13 +576,14 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
             return service.getSongsByGenre(
                 count = query.limit,
                 genre = query.genreIds[0],
-                musicFolderId = query.musicFolderId?.map { it.toInt() },
+                musicFolderId = query.musicFolderId?.map { it.toInt() } ?: data.libraries.filter { it.second }.map { it.first.id.toInt() },
                 offset = query.startIndex
             ).subsonicResponse.songsByGenre?.song?.map { it.toMediaModel(this.id) } ?: emptyList()
         }
         if (query.favorite?:false) {
-            return service.getStarred(query.musicFolderId?.map { it.toInt() })
-                .subsonicResponse.starred?.song?.map { it.toMediaModel(this.id) } ?: emptyList()
+            return service.getStarred(
+                musicFolderId = query.musicFolderId?.map { it.toInt() } ?: data.libraries.filter { it.second }.map { it.first.id.toInt() },
+            ).subsonicResponse.starred?.song?.map { it.toMediaModel(this.id) } ?: emptyList()
         }
 
         val artistsIds = mutableListOf<String>()
@@ -561,15 +599,11 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
             albumOffset = 0,
             artistCount = 0,
             artistOffset = 0,
-            musicFolderId = query.musicFolderId?.map { it.toInt() },
+            musicFolderId = query.musicFolderId?.map { it.toInt() } ?: data.libraries.filter { it.second }.map { it.first.id.toInt() },
             query = query.searchTerm?:"",
             songCount = query.limit ?: 20,
             songOffset = query.startIndex
         ).subsonicResponse.searchResult3?.song?.map { it.toMediaModel(this.id) } ?: emptyList()
-    }
-
-    override suspend fun getSongListCount(query: MediaQuery.SongListQuery): Int {
-        TODO("Not yet implemented")
     }
 
     override fun getStreamUrl(
@@ -695,7 +729,9 @@ class SubsonicMediaProvider(var providerData: SubsonicProviderData) : MediaProvi
         rating: Int,
         type: LibraryType
     ): Boolean {
-        TODO("Not yet implemented")
+        return ids.all {
+            service.setRating(it, rating).subsonicResponse.status == "ok"
+        }
     }
 
     override suspend fun shareItem(

@@ -58,12 +58,14 @@ import androidx.navigation.NavHostController
 import com.craftworks.music.R
 import com.craftworks.music.data.model.MediaProviderData
 import com.craftworks.music.data.model.MusicFolder
+import com.craftworks.music.data.model.ProviderType
 import com.craftworks.music.data.model.Screen
 import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.managers.settings.MediaProviderSettingsManager
 import com.craftworks.music.providers.local.LocalMediaProvider
 import com.craftworks.music.providers.local.LocalProviderData
+import com.craftworks.music.providers.navidrome.NavidromeMediaProvider
 import com.craftworks.music.providers.subsonic.SubsonicMediaProvider
 import com.craftworks.music.providers.subsonic.SubsonicProviderData
 import com.craftworks.music.ui.elements.bounceClick
@@ -201,7 +203,7 @@ fun CreateMediaProviderDialog(
 
             val options = listOf(
                 stringResource(R.string.Source_Local),
-                stringResource(R.string.Source_Navidrome)
+                "${stringResource(R.string.Source_OpenSubsonic)} / ${stringResource(R.string.Source_Navidrome)}",
             )
             var selectedOptionText by remember { mutableStateOf(options[1]) }
 
@@ -236,6 +238,8 @@ fun CreateMediaProviderDialog(
                 }
             }
 
+            // maybe find a better way to check the selected option rather than comparing strings.
+
             //region Local Folder
             if (selectedOptionText == stringResource(R.string.Source_Local))
                 Column(
@@ -262,6 +266,7 @@ fun CreateMediaProviderDialog(
                                     }
 
                                     provider.init(context)
+
                                     try {
                                         MediaProviderManager.addProvider(provider)
                                         setShowDialog(false)
@@ -288,8 +293,8 @@ fun CreateMediaProviderDialog(
                 }
             //endregion
 
-            //region Navidrome
-            else if (selectedOptionText == stringResource(R.string.Source_Navidrome))
+            //region Subsonic/Navidrome
+            else
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -298,7 +303,7 @@ fun CreateMediaProviderDialog(
                     OutlinedTextField(
                         value = url,
                         onValueChange = { url = it },
-                        label = { Text(stringResource(R.string.Label_Navidrome_URL)) },
+                        label = { Text(stringResource(R.string.Label_Server_URL)) },
                         placeholder = { Text("http://domain.tld:<port>") },
                         singleLine = true,
                         isError = isError
@@ -307,7 +312,7 @@ fun CreateMediaProviderDialog(
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it },
-                        label = { Text(stringResource(R.string.Label_Navidrome_Username)) },
+                        label = { Text(stringResource(R.string.Label_Server_Username)) },
                         singleLine = true,
                         isError = isError // TODO("Check credentials error")
                     )
@@ -316,7 +321,7 @@ fun CreateMediaProviderDialog(
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text(stringResource(R.string.Label_Navidrome_Password)) },
+                        label = { Text(stringResource(R.string.Label_Server_Password)) },
                         singleLine = true,
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
@@ -382,18 +387,22 @@ fun CreateMediaProviderDialog(
                             Button(
                                 onClick = {
                                     coroutineScope.launch {
-                                        val provider = SubsonicMediaProvider(
-                                            SubsonicProviderData(
+                                        var provider = SubsonicMediaProvider().apply {
+                                            this.providerData = SubsonicProviderData(
                                                 url = url,
                                                 username = username,
+                                                password = password,
                                                 allowSelfSignedCert = allowCerts,
                                             )
-                                        )
+                                        }
 
-                                        provider.init(context)
                                         try {
-                                            val auth = provider.authenticate(username, password)
-                                            provider.providerData.credentials = auth.credential
+                                            val res = provider.authenticate(username, password)
+
+                                            if (res.providerType == ProviderType.NAVIDROME)
+                                                provider = NavidromeMediaProvider().apply {
+                                                    this.providerData = provider.providerData
+                                                }
 
                                             MediaProviderManager.addProvider(provider)
                                             AppearanceSettingsManager(context).setUsername(username)

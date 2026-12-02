@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
+import com.craftworks.music.data.model.AlbumListSort
 import com.craftworks.music.data.model.MediaModel
 import com.craftworks.music.data.model.ProviderType
 import com.craftworks.music.data.model.SortOrder
@@ -34,6 +35,7 @@ class LocalDataSettingsManager @Inject constructor(
         private val MEDIA_RESUMPTION_INDEX = intPreferencesKey("media_resumption_index")
         private val MEDIA_RESUMPTION_TIME = longPreferencesKey("media_resumption_timestamp")
 
+        private val SORT_ALBUM = stringPreferencesKey("sort_album")
         private val SORT_ALBUM_ORDER = stringPreferencesKey("sort_album_order")
         private val SHOW_FAVORITES_ONLY = booleanPreferencesKey("show_favorites_only")
     }
@@ -77,6 +79,9 @@ class LocalDataSettingsManager @Inject constructor(
                 preferences[MEDIA_RESUMPTION_PLAYLIST] =
                     Json.encodeToString(playlist.map {
                         val song = MediaModel.Song(
+                            id = it.mediaMetadata.extras?.getString("id") ?: "",
+                            providerId = it.mediaMetadata.extras?.getString("providerId") ?: "",
+                            providerType = ProviderType.valueOf(it.mediaMetadata.extras?.getString("providerType") ?: ""),
                             albumArtistName = it.mediaMetadata.artist.toString(),
                             albumId = it.mediaMetadata.extras?.getString("albumId") ?: "",
                             artistName = it.mediaMetadata.artist.toString(),
@@ -86,9 +91,6 @@ class LocalDataSettingsManager @Inject constructor(
                             trackNumber = it.mediaMetadata.trackNumber ?: 0,
                             userFavorite = it.mediaMetadata.extras?.getBoolean("userFavorite") ?: false,
                         )
-                        song.providerType = ProviderType.valueOf(it.mediaMetadata.extras?.getString("providerType") ?: "")
-                        song.providerId = it.mediaMetadata.extras?.getString("providerId") ?: ""
-                        song.id = it.mediaMetadata.extras?.getString("id") ?: ""
                         song
                     })
                 preferences[MEDIA_RESUMPTION_INDEX] = currentPos
@@ -109,6 +111,11 @@ class LocalDataSettingsManager @Inject constructor(
         }
     }
 
+    val sortAlbum: Flow<AlbumListSort> =
+        context.dataStore.data.map { preferences ->
+            AlbumListSort.entries.find { it.name == preferences[SORT_ALBUM] } ?: AlbumListSort.NAME
+        }
+
     val sortAlbumOrder: Flow<SortOrder> =
         context.dataStore.data.map { preferences ->
             SortOrder.entries.find { it.name == preferences[SORT_ALBUM_ORDER] } ?: SortOrder.ASC
@@ -119,6 +126,13 @@ class LocalDataSettingsManager @Inject constructor(
             preferences[SHOW_FAVORITES_ONLY] ?: false
         }
 
+    suspend fun saveSortAlbum(sort: AlbumListSort) {
+        withContext(NonCancellable) {
+            context.dataStore.edit { preferences ->
+                preferences[SORT_ALBUM] = sort.name
+            }
+        }
+    }
     suspend fun saveSortAlbumOrder(sortOrder: SortOrder) {
         withContext(NonCancellable) {
             context.dataStore.edit { preferences ->
