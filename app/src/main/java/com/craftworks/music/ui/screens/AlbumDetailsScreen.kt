@@ -20,21 +20,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,7 +52,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -63,8 +68,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.MediaItem
-import androidx.media3.common.StarRating
 import androidx.media3.session.MediaController
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
@@ -73,25 +76,22 @@ import coil.request.ImageRequest
 import com.craftworks.music.R
 import com.craftworks.music.data.model.ProviderFeatures
 import com.craftworks.music.data.model.favorite
+import com.craftworks.music.data.model.getProvider
 import com.craftworks.music.data.model.id
-import com.craftworks.music.data.model.providerId
 import com.craftworks.music.fadingEdge
 import com.craftworks.music.formatSeconds
-import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.player.SongHelper
 import com.craftworks.music.ui.elements.GenrePill
 import com.craftworks.music.ui.elements.HorizontalSongCard
-import com.craftworks.music.ui.elements.dialogs.AddSongToPlaylist
-import com.craftworks.music.ui.elements.dialogs.RatingDialog
+import com.craftworks.music.ui.elements.dialogs.AddToPlaylist
 import com.craftworks.music.ui.elements.dialogs.dialogFocusable
-import com.craftworks.music.ui.elements.dialogs.showAddSongToPlaylistDialog
 import com.craftworks.music.ui.viewmodels.AlbumDetailsViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
 @ExperimentalFoundationApi
 @Composable
 fun AlbumDetails(
@@ -103,11 +103,15 @@ fun AlbumDetails(
 ) {
     val imageFadingEdge = Brush.verticalGradient(listOf(Color.Red.copy(0.75f), Color.Transparent))
 
+    val sheetState = rememberModalBottomSheetState()
+    val scope = rememberCoroutineScope()
+    var showBottomSheet by remember { mutableStateOf(false) }
+
     var showLoading by remember { mutableStateOf(false) }
     val currentAlbum = viewModel.songsInAlbum.collectAsStateWithLifecycle().value
     val showTrackNumbers by AppearanceSettingsManager(LocalContext.current).showTrackNumbersFlow.collectAsStateWithLifecycle(false)
 
-    var songToRate by remember { mutableStateOf<MediaItem?>(null) }
+    var showAddToPlaylistDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
 
@@ -161,9 +165,6 @@ fun AlbumDetails(
 
         LazyColumn(modifier = Modifier
             .fillMaxWidth()
-            .padding(
-                horizontal = 12.dp
-            )
             .dialogFocusable(),
             contentPadding = PaddingValues(bottom = 16.dp, top = WindowInsets.statusBars
                 .asPaddingValues()
@@ -172,7 +173,7 @@ fun AlbumDetails(
             // Header
             item {
                 Box (modifier = Modifier
-                    .height(224.dp)
+                    .height(260.dp)
                     .fillMaxWidth()) {
                     AsyncImage(
                         model = ImageRequest.Builder(LocalContext.current)
@@ -187,7 +188,6 @@ fun AlbumDetails(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fadingEdge(imageFadingEdge)
-                            .clip(RoundedCornerShape(12.dp, 12.dp, 0.dp, 0.dp))
                             .blur(8.dp)
                     )
                     Button(
@@ -208,39 +208,223 @@ fun AlbumDetails(
                                 .size(32.dp)
                         )
                     }
-                    // Album Name and Artist
-                    Column(modifier = Modifier.align(Alignment.BottomCenter)){
-                        Text(
-                            text = currentAlbum[0].mediaMetadata.title.toString(),
-                            color = MaterialTheme.colorScheme.onBackground,
-                            style = MaterialTheme.typography.headlineMedium,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                            lineHeight = 32.sp,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = currentAlbum[0].mediaMetadata.artist.toString() + " • " + formatSeconds(currentAlbum[0].mediaMetadata.durationMs?.div(1000)?.toInt() ?: 0),
-                            color = MaterialTheme.colorScheme.onBackground,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = MaterialTheme.typography.titleMedium.fontSize,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    Row(modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 12.dp, end = 12.dp, bottom = 36.dp)) {
+                        // Album Name and Artist
+                        Column(modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 10.dp)
+                        ){
+                            Text(
+                                text = currentAlbum[0].mediaMetadata.title.toString(),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                style = MaterialTheme.typography.headlineMedium,
+                                textAlign = TextAlign.Left,
+                                lineHeight = 32.sp,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = currentAlbum[0].mediaMetadata.artist.toString() + " • " + formatSeconds(currentAlbum[0].mediaMetadata.durationMs?.div(1000)?.toInt() ?: 0),
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
+                                fontWeight = FontWeight.Normal,
+                                fontSize = MaterialTheme.typography.titleMedium.fontSize,
+                                textAlign = TextAlign.Left
+                            )
 
-                        // Genres
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            if (!currentAlbum[0].mediaMetadata.genre.isNullOrEmpty()) {
-                                currentAlbum[0].mediaMetadata.genre?.split(",")?.forEach {
-                                    GenrePill(it.toString())
+                            // Genres
+                            Row(horizontalArrangement = Arrangement.Start) {
+                                if (!currentAlbum[0].mediaMetadata.genre.isNullOrEmpty()) {
+                                    currentAlbum[0].mediaMetadata.genre?.split(",")?.forEach {
+                                        GenrePill(it)
+                                    }
                                 }
+                            }
+                        }
+
+                        // Play, shuffle and more buttons
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    showBottomSheet = true
+                                },
+                                modifier = Modifier.size(46.dp),
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Icon(Icons.Rounded.MoreVert, "More") // TODO : translate?
+                            }
+                            if (showBottomSheet) {
+                                ModalBottomSheet(
+                                    onDismissRequest = { showBottomSheet = false },
+                                    sheetState = sheetState
+                                ) {
+                                    // Content inside the bottom sheet
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                    ) {
+                                        DropdownMenuItem(
+                                            onClick = {
+                                                showBottomSheet = false
+                                                coroutineScope.launch {
+                                                    mediaController?.addMediaItems(
+                                                        currentAlbum.subList(1, currentAlbum.size)
+                                                    )
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).focusRequester(requester),
+                                            leadingIcon = {Icon(
+                                                imageVector = ImageVector.vectorResource(R.drawable.outline_queue_add_24),
+                                                contentDescription = stringResource(R.string.action_add_to_queue)
+                                            )},
+                                            text = {Text(stringResource(R.string.action_add_to_queue))}
+                                        )
+                                        DropdownMenuItem(
+                                            onClick = {
+                                                showBottomSheet = false
+                                                coroutineScope.launch {
+                                                    mediaController?.addMediaItems(
+                                                        mediaController.currentMediaItemIndex+1,
+                                                        currentAlbum.subList(1, currentAlbum.size)
+
+                                                    )
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).focusRequester(requester),
+                                            leadingIcon = {Icon(
+                                                imageVector = ImageVector.vectorResource(R.drawable.play_next_24px),
+                                                contentDescription = stringResource(R.string.action_play_next)
+                                            )},
+                                            text = {Text(stringResource(R.string.action_play_next))}
+                                        )
+                                        if (currentAlbum[0].mediaMetadata.getProvider()?.featureFlags?.any(
+                                                ProviderFeatures.FAVORITES +
+                                                        ProviderFeatures.DOWNLOADS +
+                                                        ProviderFeatures.PLAYLIST
+                                        )?:false) { HorizontalDivider() }
+                                        if (currentAlbum[0].mediaMetadata.getProvider()?.featureFlags?.has(ProviderFeatures.FAVORITES)?:false) {
+                                            DropdownMenuItem(
+                                                onClick = {
+                                                    showBottomSheet = false
+                                                    coroutineScope.launch {
+                                                        if (isStarred)
+                                                            currentAlbum[0].mediaMetadata.id?.let {
+                                                                viewModel.unstarAlbum(it)
+                                                            }
+                                                        else
+                                                            currentAlbum[0].mediaMetadata.id?.let {
+                                                                viewModel.starAlbum(it)
+                                                            }
+                                                        viewModel.loadAlbumDetails(selectedAlbumId)
+                                                        isStarred = !isStarred
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .padding(horizontal = 12.dp).fillMaxWidth(),
+                                                leadingIcon = {
+                                                    Crossfade(
+                                                        targetState = isStarred
+                                                    ) {
+                                                        if (it) Icon(
+                                                            imageVector = ImageVector.vectorResource(R.drawable.round_favorite_24),
+                                                            contentDescription = stringResource(R.string.action_remove_from_favorites)
+                                                        )
+                                                        else
+                                                            Icon(
+                                                                imageVector = ImageVector.vectorResource(R.drawable.round_favorite_border_24),
+                                                                contentDescription = stringResource(R.string.action_add_to_favorites)
+                                                            )
+                                                    }
+                                                },
+                                                text = {Text(if (isStarred) stringResource(R.string.action_remove_from_favorites) else stringResource(R.string.action_add_to_favorites))}
+                                            )
+                                        }
+                                        if (currentAlbum[0].mediaMetadata.getProvider()?.featureFlags?.has(ProviderFeatures.PLAYLIST)?:false) {
+                                            DropdownMenuItem(
+                                                onClick = {
+                                                    showBottomSheet = false
+                                                    showAddToPlaylistDialog = true
+                                                },
+                                                modifier = Modifier
+                                                    .padding(horizontal = 12.dp).fillMaxWidth(),
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Add,
+                                                        contentDescription = stringResource(R.string.action_add_to_playlist)
+                                                    )
+                                                },
+                                                text = {Text(stringResource(R.string.action_add_to_playlist))}
+                                            )
+                                        }
+
+                                        if (currentAlbum[0].mediaMetadata.getProvider()?.featureFlags?.has(ProviderFeatures.DOWNLOADS)?:false) {
+                                            DropdownMenuItem(
+                                                onClick = {
+                                                    coroutineScope.launch {
+                                                        viewModel.downloadAlbum(currentAlbum.subList(1, currentAlbum.size), context)
+                                                    }
+                                                    showBottomSheet = false
+                                                },
+                                                modifier = Modifier
+                                                    .padding(horizontal = 12.dp).fillMaxWidth(),
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = ImageVector.vectorResource(R.drawable.rounded_download_24),
+                                                        contentDescription = stringResource(R.string.action_download)
+                                                    )
+                                                },
+                                                text = {Text(stringResource(R.string.action_download))}
+                                            )
+                                        }
+
+                                        // TODO : Add Share buttons
+                                    }
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        val random = currentAlbum.subList(
+                                            1,
+                                            currentAlbum.size
+                                        ).indices.random()
+                                        SongHelper.play(
+                                            currentAlbum.subList(1, currentAlbum.size),
+                                            random,
+                                            mediaController
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.size(46.dp),
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Icon(
+                                    ImageVector.vectorResource(R.drawable.round_shuffle_28),
+                                    stringResource(R.string.action_shuffle)
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        SongHelper.play(
+                                            currentAlbum.subList(1, currentAlbum.size),
+                                            0,
+                                            mediaController
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .focusRequester(requester),
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, stringResource(R.string.action_play), modifier = Modifier.size(42.dp))
                             }
                         }
                     }
 
-                    // Star/unstar button and download album, NAVIDROME ONLY
-                    if (MediaProviderManager.getProvider(currentAlbum[0].mediaMetadata.providerId?:"")
-                            ?.featureFlags?.has(ProviderFeatures.FAVORITES)?:false) {
+                    // Star/unstar button and download album
+                    if (currentAlbum[0].mediaMetadata.getProvider()?.featureFlags?.has(ProviderFeatures.FAVORITES)?:false) {
                         Button(
                             onClick = {
                                 coroutineScope.launch {
@@ -269,7 +453,8 @@ fun AlbumDetails(
                             ) {
                                 if (it) Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.round_favorite_24),
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.action_remove_from_favorites),
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
                                         .height(28.dp)
                                         .size(28.dp)
@@ -277,7 +462,7 @@ fun AlbumDetails(
                                 else
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.round_favorite_border_24),
-                                        contentDescription = null,
+                                        contentDescription = stringResource(R.string.action_add_to_favorites),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier
                                             .height(28.dp)
@@ -285,12 +470,13 @@ fun AlbumDetails(
                                     )
                             }
                         }
+                    }
 
+                    if (currentAlbum[0].mediaMetadata.getProvider()?.featureFlags?.has(ProviderFeatures.DOWNLOADS)?:false) {
                         Button(
                             onClick = {
                                 coroutineScope.launch {
-                                    TODO("Download album")
-                                    //downloadNavidromeAlbum(context, currentAlbum[0].mediaMetadata.title.toString(), currentAlbum.subList(1, currentAlbum.size))
+                                    viewModel.downloadAlbum(currentAlbum.subList(1, currentAlbum.size), context)
                                 }
                             },
                             shape = RoundedCornerShape(12.dp),
@@ -311,57 +497,6 @@ fun AlbumDetails(
                             )
                         }
                     }
-
-                }
-            }
-
-            // Play and shuffle buttons
-            item {
-                Row (modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Button(
-                        onClick = {
-                            coroutineScope.launch {
-                                SongHelper.play(
-                                    currentAlbum.subList(1, currentAlbum.size),
-                                    0,
-                                    mediaController
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .widthIn(min = 128.dp, max = 320.dp)
-                            .focusRequester(requester)
-                    ) {
-                        Row (verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.height(24.dp)
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, "Play Album")
-                            Text(stringResource(R.string.action_play), maxLines = 1)
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            mediaController?.shuffleModeEnabled = true
-                            coroutineScope.launch {
-                                val random = currentAlbum.subList(1, currentAlbum.size).indices.random()
-                                SongHelper.play(
-                                    currentAlbum.subList(1, currentAlbum.size),
-                                    random,
-                                    mediaController
-                                )
-                            }
-                        },
-                        modifier = Modifier.widthIn(min = 128.dp, max = 320.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(24.dp)) {
-                            Icon(ImageVector.vectorResource(R.drawable.round_shuffle_28), "Shuffle Album")
-                            Text(stringResource(R.string.action_shuffle), maxLines = 1)
-                        }
-                    }
                 }
             }
 
@@ -373,7 +508,10 @@ fun AlbumDetails(
             if (groupedAlbums.size > 1) {
                 groupedAlbums.forEach { (discNumber, albumsInGroup) ->
                     item() {
-                        Column {
+                        Column(modifier = Modifier
+                            .padding(
+                                horizontal = 12.dp
+                            )) {
                             Text(
                                 text = stringResource(R.string.album_details_disc, discNumber.toString()),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -404,10 +542,7 @@ fun AlbumDetails(
                                     )
                                 }
                             },
-                            onAddToQueue = {
-                                mediaController?.addMediaItem(song)
-                            },
-                            onSetRating = { songToRate = song }
+                            mediaController = mediaController
                         )
                     }
                 }
@@ -427,27 +562,17 @@ fun AlbumDetails(
                                 )
                             }
                         },
-                        onAddToQueue = {
-                            mediaController?.addMediaItem(song)
-                        },
-                        onSetRating = { songToRate = song }
+                        mediaController = mediaController
                     )
                 }
             }
         }
-    }
 
-    if(showAddSongToPlaylistDialog.value)
-        AddSongToPlaylist(setShowDialog =  { showAddSongToPlaylistDialog.value = it } )
-
-    songToRate?.let { song ->
-        RatingDialog(
-            currentRating = (song.mediaMetadata.userRating as? StarRating)?.starRating?.toInt() ?: 0,
-            onDismiss = { songToRate = null },
-            onSetRating = { rating ->
-                viewModel.setSongRating(song.mediaMetadata.id ?: "", rating)
-                songToRate = null
-            }
-        )
+        if (showAddToPlaylistDialog) {
+            AddToPlaylist(
+                onDismissRequest = { showAddToPlaylistDialog = false },
+                mediaToAddToPlaylist = currentAlbum
+            )
+        }
     }
 }

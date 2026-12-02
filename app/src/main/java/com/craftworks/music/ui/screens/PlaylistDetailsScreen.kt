@@ -69,19 +69,17 @@ import coil.request.ImageRequest
 import com.craftworks.music.R
 import com.craftworks.music.data.model.ProviderFeatures
 import com.craftworks.music.data.model.ProviderType
+import com.craftworks.music.data.model.getProvider
 import com.craftworks.music.data.model.id
 import com.craftworks.music.data.model.providerType
 import com.craftworks.music.fadingEdge
 import com.craftworks.music.formatSeconds
-import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.player.SongHelper
 import com.craftworks.music.player.rememberManagedMediaController
 import com.craftworks.music.ui.elements.HorizontalSongCard
-import com.craftworks.music.ui.elements.dialogs.AddSongToPlaylist
-import com.craftworks.music.ui.elements.dialogs.RatingDialog
 import com.craftworks.music.ui.elements.dialogs.dialogFocusable
-import com.craftworks.music.ui.elements.dialogs.showAddSongToPlaylistDialog
 import com.craftworks.music.ui.viewmodels.PlaylistScreenViewModel
+import com.craftworks.music.ui.viewmodels.SongsScreenViewModel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -107,7 +105,7 @@ fun PlaylistDetails(
 
     val coroutineScope = rememberCoroutineScope()
 
-    var songToRate by remember { mutableStateOf<MediaItem?>(null) }
+    val context = LocalContext.current
 
     println("artwork uri: ${playlistMetadata?.artworkUri}; artwork data: ${playlistMetadata?.artworkData}")
 
@@ -201,32 +199,30 @@ fun PlaylistDetails(
                         )
                     }
 
-                    if (MediaProviderManager.getProvider(
-                            playlistMetadata?.extras?.getString("providerId")?:""
-                    )?.featureFlags?.has(ProviderFeatures.DOWNLOADS) ?: false)
-                    Button(
-                        onClick = {
-                            coroutineScope.launch {
-                                TODO("Download playlist")
-                                //downloadNavidromeAlbum(context, playlistMetadata?.title.toString(), playlistSongs)
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 12.dp, end = 12.dp)
-                            .size(32.dp),
-                        contentPadding = PaddingValues(4.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground)
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.rounded_download_24),
-                            contentDescription = "Unstar Album",
-                            tint = MaterialTheme.colorScheme.primary,
+                    if (playlistMetadata?.getProvider()?.featureFlags?.has(ProviderFeatures.DOWNLOADS) ?: false) {
+                        Button(
+                            onClick = {
+                                coroutineScope.launch {
+                                    viewModel.downloadPlaylist(playlistSongs, playlistMetadata.title.toString(), context)
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
-                                .height(28.dp)
-                                .size(28.dp)
-                        )
+                                .align(Alignment.TopEnd)
+                                .padding(top = 12.dp, end = 12.dp)
+                                .size(32.dp),
+                            contentPadding = PaddingValues(4.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground)
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.rounded_download_24),
+                                contentDescription = "Unstar Album",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .height(28.dp)
+                                    .size(28.dp)
+                            )
+                        }
                     }
 
                     // Playlist name
@@ -316,10 +312,6 @@ fun PlaylistDetails(
                             )
                         }
                     },
-                    onAddToQueue = {
-                        mediaController?.addMediaItem(song)
-                    },
-                    onSetRating = { songToRate = song },
                     extraMenuItems = { onDismiss ->
                         DropdownMenuItem(
                             text = {
@@ -339,23 +331,10 @@ fun PlaylistDetails(
                                 )
                             }
                         )
-                    }
+                    },
+                    mediaController = mediaController
                 )
             }
         }
-    }
-
-    if(showAddSongToPlaylistDialog.value)
-        AddSongToPlaylist(setShowDialog =  { showAddSongToPlaylistDialog.value = it } )
-
-    songToRate?.let { song ->
-        RatingDialog(
-            currentRating = (song.mediaMetadata.userRating as? StarRating)?.starRating?.toInt() ?: 0,
-            onDismiss = { songToRate = null },
-            onSetRating = { rating ->
-                viewModel.setSongRating(song.mediaMetadata.id ?: "", rating)
-                songToRate = null
-            }
-        )
     }
 }

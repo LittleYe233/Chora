@@ -51,23 +51,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.MediaItem
-import androidx.media3.common.StarRating
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import com.craftworks.music.R
 import com.craftworks.music.data.model.ProviderFeatures
 import com.craftworks.music.data.model.SongListSort
 import com.craftworks.music.data.model.SortOrder
-import com.craftworks.music.data.model.id
 import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.player.SongHelper
 import com.craftworks.music.ui.elements.RippleEffect
 import com.craftworks.music.ui.elements.SongsHorizontalColumn
 import com.craftworks.music.ui.elements.TopBarWithSearch
-import com.craftworks.music.ui.elements.dialogs.AddSongToPlaylist
-import com.craftworks.music.ui.elements.dialogs.RatingDialog
-import com.craftworks.music.ui.elements.dialogs.showAddSongToPlaylistDialog
 import com.craftworks.music.ui.playing.dpToPx
 import com.craftworks.music.ui.viewmodels.SongsScreenViewModel
 import kotlinx.coroutines.launch
@@ -124,8 +118,6 @@ fun SongsScreen(
         showRipple++
     }
 
-    var songToRate by remember { mutableStateOf<MediaItem?>(null) }
-
     var showSortMenu by remember { mutableStateOf(false) }
 
     val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
@@ -137,11 +129,17 @@ fun SongsScreen(
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     val sortTranslationBindings = mapOf(
+        SongListSort.ALBUM to R.string.sort_by_album,
         SongListSort.ALBUM_ARTIST to R.string.sort_by_album_artist,
         SongListSort.ARTIST to R.string.sort_by_artist,
+        SongListSort.BPM to R.string.sort_by_bpm,
+        SongListSort.CHANNELS to R.string.sort_by_channels,
+        SongListSort.COMMENT to R.string.sort_by_comment,
         SongListSort.DURATION to R.string.sort_by_duration,
         SongListSort.EXPLICIT_STATUS to R.string.sort_by_explicit_status,
         SongListSort.FAVORITE to R.string.sort_by_favorite,
+        SongListSort.GENRE to R.string.sort_by_genre,
+        SongListSort.ID to R.string.sort_by_id,
         SongListSort.NAME to R.string.sort_by_name,
         SongListSort.PLAY_COUNT to R.string.sort_by_play_count,
         SongListSort.RANDOM to R.string.sort_by_random,
@@ -168,19 +166,10 @@ fun SongsScreen(
                     searchResults = {
                         SongsHorizontalColumn(
                             songList = searchResults,
-                            onSongSelected = { songs, index ->
-                                println("Starting song at index: $index")
-                                coroutineScope.launch {
-                                    SongHelper.play(songs, index, mediaController)
-                                }
-                            },
-                            onAddToQueue = {
-                                mediaController?.addMediaItem(it)
-                            },
-                            onSetRating = { songToRate = it },
                             isSearch = true,
                             showFavoritesOnly = false,
-                            viewModel = viewModel
+                            viewModel = viewModel,
+                            mediaController = mediaController
                         )
                     },
                     extraAction = {
@@ -316,19 +305,10 @@ fun SongsScreen(
                 ) {
                     SongsHorizontalColumn(
                         songList = allSongsList,
-                        onSongSelected = { songs, index ->
-                            println("Starting song at index: $index")
-                            coroutineScope.launch {
-                                SongHelper.play(songs, index, mediaController)
-                            }
-                        },
-                        onAddToQueue = {
-                            mediaController?.addMediaItem(it)
-                        },
-                        onSetRating = { songToRate = it },
                         isSearch = false,
                         showFavoritesOnly = showFavoritesOnly,
                         viewModel = viewModel,
+                        mediaController = mediaController,
                         onTopVisibleRemotePageChanged = viewModel::onViewportTopPageChanged,
                         footer = if (allSongsLoaded) {
                             {
@@ -347,20 +327,6 @@ fun SongsScreen(
                 }
             }
         }
-    }
-
-    if (showAddSongToPlaylistDialog.value)
-        AddSongToPlaylist(setShowDialog = { showAddSongToPlaylistDialog.value = it })
-
-    songToRate?.let { song ->
-        RatingDialog(
-            currentRating = (song.mediaMetadata.userRating as? StarRating)?.starRating?.toInt() ?: 0,
-            onDismiss = { songToRate = null },
-            onSetRating = { rating ->
-                viewModel.setSongRating(song.mediaMetadata.id ?: "", rating)
-                songToRate = null
-            }
-        )
     }
 
     RippleEffect(

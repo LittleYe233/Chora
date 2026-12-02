@@ -53,18 +53,19 @@ import com.craftworks.music.fadingEdge
 import com.craftworks.music.ui.elements.bounceClick
 import com.craftworks.music.ui.viewmodels.PlaylistScreenViewModel
 import androidx.core.text.htmlEncode
+import androidx.media3.common.MediaMetadata
 
 //region PREVIEWS
 @Preview(showBackground = true)
 @Composable
 fun PreviewAddToPlaylistDialog(){
-    AddSongToPlaylist(setShowDialog = {})
+    AddToPlaylist(onDismissRequest = {}, emptyList())
 }
 
 @Preview(showBackground = true)
 @Composable
 fun PreviewNewPlaylistDialog(){
-    NewPlaylist(hiltViewModel(),setShowDialog = {})
+    NewPlaylist(hiltViewModel(), onDismissRequest = {}, emptyList())
 }
 
 @Preview(showBackground = true)
@@ -74,20 +75,22 @@ fun PreviewDeletePlaylistDialog(){
 }
 //endregion
 
-var showAddSongToPlaylistDialog = mutableStateOf(false)
-var showNewPlaylistDialog = mutableStateOf(false)
-var songToAddToPlaylist = mutableStateOf(MediaItem.EMPTY)
+//var showAddSongToPlaylistDialog = mutableStateOf(false)
+//var showNewPlaylistDialog = mutableStateOf(false)
+//var songToAddToPlaylist = mutableStateOf(MediaItem.EMPTY)
 var showDeletePlaylistDialog = mutableStateOf(false)
 var playlistToDelete = mutableStateOf("")
 
 @Composable
-fun AddSongToPlaylist(
-    setShowDialog: (Boolean) -> Unit,
+fun AddToPlaylist(
+    onDismissRequest: () -> Unit,
+    mediaToAddToPlaylist: List<MediaItem>,
     viewModel: PlaylistScreenViewModel = hiltViewModel()
 ) {
+    var showNewPlaylistDialog by remember { mutableStateOf(false) }
     val playlists by viewModel.allPlaylists.collectAsStateWithLifecycle()
 
-    Dialog(onDismissRequest = { setShowDialog(false) }) {
+    Dialog(onDismissRequest = onDismissRequest) {
         Surface(
             shape = RoundedCornerShape(16.dp),
         ) {
@@ -104,7 +107,13 @@ fun AddSongToPlaylist(
                         text = AnnotatedString.fromHtml(
                             stringResource(
                                 R.string.add_to_playlist_title,
-                                songToAddToPlaylist.value.mediaMetadata.title.toString().htmlEncode()
+                                if (
+                                    mediaToAddToPlaylist.firstOrNull()?.mediaMetadata?.mediaType == MediaMetadata.MEDIA_TYPE_ALBUM ||
+                                    mediaToAddToPlaylist.size == 1
+                                    )
+                                    mediaToAddToPlaylist.first().mediaMetadata.title.toString().htmlEncode()
+                                else
+                                    stringResource(R.string.add_to_playlist_songs, mediaToAddToPlaylist.size)
                             )
                         ),
                         style = TextStyle(
@@ -133,7 +142,7 @@ fun AddSongToPlaylist(
 
                         for (playlist in playlists) {
                             // Allow ONLY adding songs to playlists of the same provider.
-                            val disabled = songToAddToPlaylist.value.mediaMetadata.providerId != playlist.mediaMetadata.providerId
+                            val disabled = mediaToAddToPlaylist.firstOrNull()?.mediaMetadata?.providerId != playlist.mediaMetadata.providerId
 
                             Row(modifier = Modifier
                                 .padding(bottom = 12.dp)
@@ -142,12 +151,13 @@ fun AddSongToPlaylist(
                                 .clickable(
                                     enabled = !disabled
                                 ) {
-                                    if (playlist.mediaMetadata.id == songToAddToPlaylist.value.mediaMetadata.id)
+                                    if (playlist.mediaMetadata.id == mediaToAddToPlaylist.firstOrNull()?.mediaMetadata?.id)
                                         return@clickable
 
                                     viewModel.addSongsToPlaylist(playlist.mediaMetadata.id ?: "",
-                                        listOf(songToAddToPlaylist.value.mediaMetadata.id ?: ""))
-                                    setShowDialog(false)
+                                        mediaToAddToPlaylist.mapNotNull { it.mediaMetadata.id }
+                                    )
+                                    onDismissRequest()
                                 }, verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val artwork = if (playlist.mediaMetadata.providerType == ProviderType.LOCAL_FOLDER.ordinal)
@@ -189,7 +199,7 @@ fun AddSongToPlaylist(
                     Box(modifier = Modifier.padding(40.dp, 0.dp, 40.dp, 0.dp)) {
                         Button(
                             onClick = {
-                                showNewPlaylistDialog.value = true
+                                showNewPlaylistDialog = true
                             },
                             modifier = Modifier
                                 .widthIn(max = 320.dp)
@@ -201,8 +211,11 @@ fun AddSongToPlaylist(
                         }
                     }
 
-                    if (showNewPlaylistDialog.value) {
-                        NewPlaylist(viewModel) { showNewPlaylistDialog.value = it }
+                    if (showNewPlaylistDialog) {
+                        NewPlaylist(viewModel, {
+                            showNewPlaylistDialog = false
+                            onDismissRequest()
+                        }, mediaToAddToPlaylist.mapNotNull { it.mediaMetadata.id })
                     }
                 }
             }
@@ -214,11 +227,12 @@ fun AddSongToPlaylist(
 @Composable
 fun NewPlaylist(
     viewModel: PlaylistScreenViewModel,
-    setShowDialog: (Boolean) -> Unit
+    onDismissRequest: () -> Unit,
+    songsToAddToPlaylist: List<String>
 ) {
     var name: String by remember { mutableStateOf("") }
 
-    Dialog(onDismissRequest = { setShowDialog(false) }) {
+    Dialog(onDismissRequest = onDismissRequest) {
         Surface(
             shape = RoundedCornerShape(16.dp),
         ) {
@@ -250,12 +264,12 @@ fun NewPlaylist(
 
                                 viewModel.createPlaylist(
                                     name,
-                                    listOf(songToAddToPlaylist.value.mediaMetadata.id ?: ""),
+                                    songsToAddToPlaylist,
                                     context
                                 )
 
-                                showAddSongToPlaylistDialog.value = false
-                                setShowDialog(false)
+                                //showAddSongToPlaylistDialog.value = false
+                                onDismissRequest()
                             },
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
