@@ -1,4 +1,4 @@
-package com.craftworks.music.providers.navidrome
+package com.craftworks.music.data.providers.media.navidrome
 
 import com.craftworks.music.R
 import com.craftworks.music.data.model.AlbumArtistListSort
@@ -7,7 +7,7 @@ import com.craftworks.music.data.model.ArtistListSort
 import com.craftworks.music.data.model.MediaModel
 import com.craftworks.music.data.model.MediaQuery
 import com.craftworks.music.data.model.SongListSort
-import com.craftworks.music.providers.subsonic.SubsonicMediaProvider
+import com.craftworks.music.data.providers.media.subsonic.SubsonicMediaProvider
 import de.jensklingenberg.ktorfit.Ktorfit
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -22,6 +22,8 @@ import io.ktor.client.plugins.plugin
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.util.AttributeKey
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -41,7 +43,7 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
         private val ALBUM_ARTIST_SORT_BINDING =
             mapOf(
                 AlbumArtistListSort.ALBUM_COUNT to "albumCount",
-                AlbumArtistListSort.FAVORITED to "starred_at",
+                AlbumArtistListSort.FAVORITE to "starred_at",
                 AlbumArtistListSort.NAME to "name",
                 AlbumArtistListSort.PLAY_COUNT to "playCount",
                 AlbumArtistListSort.RATING to "rating",
@@ -53,7 +55,7 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
                 AlbumListSort.ARTIST to "artist",
                 AlbumListSort.DURATION to "duration",
                 AlbumListSort.EXPLICIT_STATUS to "explicitStatus",
-                AlbumListSort.FAVORITED to "starred_at",
+                AlbumListSort.FAVORITE to "starred_at",
                 AlbumListSort.NAME to "name",
                 AlbumListSort.PLAY_COUNT to "play_count",
                 AlbumListSort.RANDOM to "random",
@@ -68,7 +70,7 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
         private val ARTIST_SORT_BINDING =
             mapOf(
                 ArtistListSort.ALBUM_COUNT to "albumCount",
-                ArtistListSort.FAVORITED to "starred_at",
+                ArtistListSort.FAVORITE to "starred_at",
                 ArtistListSort.NAME to "name",
                 ArtistListSort.PLAY_COUNT to "playCount",
                 ArtistListSort.RATING to "rating",
@@ -84,7 +86,7 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
                 SongListSort.COMMENT to "comment",
                 SongListSort.DURATION to "duration",
                 SongListSort.EXPLICIT_STATUS to "explicitStatus",
-                SongListSort.FAVORITED to "starred_at",
+                SongListSort.FAVORITE to "starred_at",
                 SongListSort.GENRE to "genre",
                 SongListSort.ID to "id",
                 SongListSort.NAME to "title",
@@ -101,7 +103,7 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
     override val providerIcon: Int
         get() = R.drawable.s_m_navidrome
     override val providerName: Int
-        get() = R.string.Source_Navidrome
+        get() = R.string.source_navidrome
 
     @Transient
     override val supportedAlbumSort: List<AlbumListSort> = listOf(
@@ -109,7 +111,7 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
         AlbumListSort.ARTIST,
         AlbumListSort.DURATION,
         AlbumListSort.EXPLICIT_STATUS,
-        AlbumListSort.FAVORITED,
+        AlbumListSort.FAVORITE,
         AlbumListSort.NAME,
         AlbumListSort.PLAY_COUNT,
         AlbumListSort.RANDOM,
@@ -126,6 +128,9 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
 
     @Transient
     private var _token: String? = null
+    @Transient
+    private val authMutex = Mutex()
+
     private val ktorfit: Ktorfit by lazy {
         val ktorClient = HttpClient(OkHttp) {
             install(createClientPlugin("NavidromeAuthHeaders") {
@@ -170,19 +175,25 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
                 val originalCall = execute(request)
 
                 if (originalCall.response.status == HttpStatusCode.Unauthorized && !(request.attributes.getOrNull(isPublicKey) ?: false)) {
-                    val newToken = service.authenticate(
-                        NavidromeLoginRequest(
-                            username = providerData.username,
-                            password = providerData.password
-                        )).token
+
+                    val tokenBeforeRefresh = _token
+
+                    val newToken = authMutex.withLock {
+                        if (_token != tokenBeforeRefresh) {
+                            _token
+                        } else service.authenticate(
+                            NavidromeLoginRequest(
+                                username = providerData.username,
+                                password = providerData.password
+                            )
+                        ).token.also {
+                            _token = it
+                        }
+                    }
 
                     request.headers["X-ND-Authorization"] = "Bearer $newToken"
 
-                    val retriedCall = execute(request)
-
-                    if (retriedCall.response.status != HttpStatusCode.Unauthorized) _token = newToken
-
-                    return@intercept retriedCall
+                    return@intercept execute(request)
                 }
 
                 originalCall

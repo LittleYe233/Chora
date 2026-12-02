@@ -100,7 +100,7 @@ fun CreateNavidromeProviderDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
 //        Text(
-//            text = stringResource(R.string.Settings_Header_Media),
+//            text = stringResource(R.string.settings_media_providers),
 //            style = MaterialTheme.typography.titleLarge
 //        )
 
@@ -132,7 +132,7 @@ fun CreateNavidromeProviderDialog(
                                 onValueChange = { url = it },
                                 label = {
                                     Text(
-                                        text = stringResource(R.string.Label_Navidrome_URL),
+                                        text = stringResource(R.string.add_media_provider_server_url),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 },
@@ -174,7 +174,7 @@ fun CreateNavidromeProviderDialog(
 
                             /* Allow Self Signed Certs */
                             SettingsSwitchItem(
-                                title = stringResource(R.string.Label_Allow_Self_Signed_Certs),
+                                title = stringResource(R.string.add_media_provider_server_allow_self_signed_certs),
                                 checked = allowCerts,
                                 onCheckedChange = {
                                     allowCerts = it
@@ -203,7 +203,7 @@ fun CreateNavidromeProviderDialog(
 
                             ListItem(
                                 selected = false,
-                                headlineContent = { Text(stringResource(R.string.Action_Done)) },
+                                headlineContent = { Text(stringResource(R.string.action_done)) },
                                 modifier = Modifier.focusRequester(nextFocus),
                                 onClick = {
                                     coroutineScope.launch {
@@ -234,7 +234,7 @@ fun CreateNavidromeProviderDialog(
                                 onValueChange = { username = it },
                                 label = {
                                     Text(
-                                        text = stringResource(R.string.Label_Navidrome_Username),
+                                        text = stringResource(R.string.add_media_provider_server_username),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 },
@@ -261,7 +261,7 @@ fun CreateNavidromeProviderDialog(
                                 onValueChange = { password = it },
                                 label = {
                                     Text(
-                                        text = stringResource(R.string.Label_Navidrome_Password),
+                                        text = stringResource(R.string.add_media_provider_server_password),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 },
@@ -346,11 +346,11 @@ fun CreateNavidromeProviderDialog(
                 ) {
                     ListItem(
                         selected = false,
-                        headlineContent = { Text(stringResource(R.string.Action_Login)) },
+                        headlineContent = { Text(stringResource(R.string.add_media_provider_login)) },
                         leadingContent = {
                             Icon(
                                 imageVector = Icons.Rounded.AccountCircle,
-                                contentDescription = stringResource(R.string.Action_Login),
+                                contentDescription = stringResource(R.string.add_media_provider_login),
                             )
                         },
                         modifier = Modifier.focusRequester(loginFocus),
@@ -374,11 +374,11 @@ fun CreateNavidromeProviderDialog(
                     ListItem(
                         selected = false,
                         enabled = navidromeStatus.value == "ok",
-                        headlineContent = { Text(stringResource(R.string.Action_Add)) },
+                        headlineContent = { Text(stringResource(R.string.action_add)) },
                         leadingContent = {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
-                                contentDescription = stringResource(R.string.Action_Login),
+                                contentDescription = stringResource(R.string.add_media_provider_login),
                             )
                         },
                         modifier = Modifier.focusRequester(addFocus),
@@ -545,7 +545,7 @@ fun CreateLocalProviderDialog(
                         .widthIn(max = 260.dp)
                         .focusRequester(action),
                     headlineContent = {
-                        Text(stringResource(R.string.Action_Add))
+                        Text(stringResource(R.string.action_add))
                     },
                     supportingContent = {
                         Text(
@@ -663,7 +663,7 @@ fun ModifyLrcLibProviderDialog(
 
                 ListItem(
                     selected = false,
-                    headlineContent = { Text(stringResource(R.string.Action_Done)) },
+                    headlineContent = { Text(stringResource(R.string.action_done)) },
                     onClick = {
                         coroutineScope.launch {
                             settingsManager.setLrcLibEndpoint(url)

@@ -10,6 +10,7 @@ import com.craftworks.music.data.model.ProviderType
 import com.craftworks.music.data.model.SongListSort
 import com.craftworks.music.data.model.SortOrder
 import com.craftworks.music.data.model.id
+import com.craftworks.music.data.providers.media.navidrome.NavidromeMediaProvider
 import com.craftworks.music.data.repository.SongRepository
 import com.craftworks.music.managers.DataRefreshManager
 import com.craftworks.music.managers.MediaProviderManager
@@ -42,6 +43,13 @@ class SongsScreenViewModel @Inject constructor(
         private const val TAG = "SongsPreload"
     }
 
+    /** Identifies one list configuration: the pager caches per sort/order/filter. */
+    private data class SongsViewKey(
+        val sort: SongListSort,
+        val sortOrder: SortOrder,
+        val favoritesOnly: Boolean,
+    )
+
     private val _allSongs = MutableStateFlow<List<MediaItem>>(emptyList())
     val allSongs: StateFlow<List<MediaItem>> = _allSongs.asStateFlow()
 
@@ -51,10 +59,16 @@ class SongsScreenViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _sortOrder = MutableStateFlow(SortOrder.ASC)
+    val sortOrder: StateFlow<SortOrder> = _sortOrder.asStateFlow()
+
+    private val _sort = MutableStateFlow(SongListSort.NAME)
+    val sort: StateFlow<SongListSort> = _sort.asStateFlow()
+
     private val _showFavoritesOnly = MutableStateFlow(false)
     val showFavoritesOnly: StateFlow<Boolean> = _showFavoritesOnly.asStateFlow()
 
-    // True when every song of the active combination is loaded (footer + snackbar).
+    // True when every song of the active configuration is loaded (footer + snackbar).
     private val _allSongsLoaded = MutableStateFlow(false)
     val allSongsLoaded: StateFlow<Boolean> = _allSongsLoaded.asStateFlow()
 
@@ -65,12 +79,12 @@ class SongsScreenViewModel @Inject constructor(
     private val _libraryLoadedEvent = Channel<Pair<Int?, Int>>(Channel.BUFFERED)
     val libraryLoadedEvent = _libraryLoadedEvent.receiveAsFlow()
 
-    // Session cache: pages already fetched per favorites flag.
-    // Switching back to a previously used combination replays without network.
-    private val sessionCache = mutableMapOf<Boolean, MutableList<MediaItem>>()
+    // Session cache: pages already fetched per list configuration.
+    // Switching back to a previously used configuration replays without network.
+    private val sessionCache = mutableMapOf<SongsViewKey, MutableList<MediaItem>>()
 
     // Preloader state.
-    private val pageStores = mutableMapOf<Boolean, SongsPageStore>()
+    private val pageStores = mutableMapOf<SongsViewKey, SongsPageStore>()
     private var scheduler: SongsPreloadScheduler? = null
     private var screenEntered = false
     private var currentTopPage = 0
@@ -78,17 +92,22 @@ class SongsScreenViewModel @Inject constructor(
     private var preloadPages = 10
 
     // Keys whose completion snackbar already fired this load cycle.
-    private val announcedKeys = mutableSetOf<Boolean>()
+    private val announcedKeys = mutableSetOf<SongsViewKey>()
 
     init {
         viewModelScope.launch {
-            // Every settings manager shares one DataStore, so its flow re-emits
-            // on any unrelated write; only a real toggle may reconfigure the list
-            // (which shuts down in-flight preload pages).
-            localDataSettingsManager.showFavoriteOnly.distinctUntilChanged().collect { favorites ->
-                _showFavoritesOnly.value = favorites
-                onDisplayConfigChanged()
-            }
+            combine(
+                localDataSettingsManager.sortSong,
+                localDataSettingsManager.sortSongOrder,
+                localDataSettingsManager.showFavoriteSong
+            ) { sort, sortOrder, showFavorites -> Triple(sort, sortOrder, showFavorites) }
+                .distinctUntilChanged()
+                .collect { (sort, sortOrder, showFavorites) ->
+                    _sort.value = sort
+                    _sortOrder.value = sortOrder
+                    _showFavoritesOnly.value = showFavorites
+                    onDisplayConfigChanged()
+                }
         }
         viewModelScope.launch {
             combine(
@@ -110,13 +129,19 @@ class SongsScreenViewModel @Inject constructor(
         }
     }
 
-    private fun currentKey(): Boolean = _showFavoritesOnly.value
+    private fun currentKey(): SongsViewKey =
+        SongsViewKey(_sort.value, _sortOrder.value, _showFavoritesOnly.value)
 
-    // The starred endpoint always returns the complete favorite set in one
-    // response and ignores limit/startIndex, so favorites must not be paged:
-    // they are seeded as already complete instead.
-    private fun isPagerEligible(key: Boolean = currentKey()): Boolean =
-        MediaProviderManager.currentProvider.value != null && !key
+    // The Subsonic starred endpoint ignores limit/startIndex and returns the
+    // whole set in one response, so those favorites must not be paged. The
+    // Navidrome provider filters starred server-side and pages normally.
+    private fun isPagerEligible(key: SongsViewKey): Boolean {
+        val provider = MediaProviderManager.currentProvider.value ?: return false
+        return provider is NavidromeMediaProvider || !key.favoritesOnly
+    }
+
+    private fun favoritesArriveComplete(key: SongsViewKey): Boolean =
+        key.favoritesOnly && MediaProviderManager.currentProvider.value !is NavidromeMediaProvider
 
     private fun isLocalSong(song: MediaItem): Boolean =
         song.mediaMetadata.extras?.getInt("providerType") == ProviderType.LOCAL_FOLDER.ordinal
@@ -161,7 +186,11 @@ class SongsScreenViewModel @Inject constructor(
             if (store.pages.isEmpty()) {
                 val cached = sessionCache[key]
                 if (!cached.isNullOrEmpty()) {
-                    store.seedChunked(cached.filter(::isLocalSong), cached.filterNot(::isLocalSong), complete = key)
+                    store.seedChunked(
+                        cached.filter(::isLocalSong),
+                        cached.filterNot(::isLocalSong),
+                        complete = favoritesArriveComplete(key)
+                    )
                     republishFromStore(key, store)
                 }
             }
@@ -172,8 +201,8 @@ class SongsScreenViewModel @Inject constructor(
         }
     }
 
-    private fun maybeStartScheduler(key: Boolean, store: SongsPageStore) {
-        if (!preloadEnabled || !screenEntered || !isPagerEligible()) return
+    private fun maybeStartScheduler(key: SongsViewKey, store: SongsPageStore) {
+        if (!preloadEnabled || !screenEntered || !isPagerEligible(key)) return
         if (store.fullyLoaded) {
             shutdownScheduler()
             return
@@ -184,17 +213,17 @@ class SongsScreenViewModel @Inject constructor(
         evaluatePreloadWindow()
     }
 
-    private fun startScheduler(key: Boolean, store: SongsPageStore) {
+    private fun startScheduler(key: SongsViewKey, store: SongsPageStore) {
         shutdownScheduler()
         scheduler = SongsPreloadScheduler(
             fetchPage = { page ->
                 songRepository.getSongs(
                     MediaQuery.SongListQuery(
-                        sortBy = SongListSort.RECENTLY_ADDED,
-                        sortOrder = SortOrder.ASC,
+                        sortBy = key.sort,
+                        sortOrder = key.sortOrder,
                         limit = SONG_PAGE_SIZE,
                         startIndex = page * SONG_PAGE_SIZE,
-                        favorite = key
+                        favorite = key.favoritesOnly
                     )
                 )
             },
@@ -217,7 +246,7 @@ class SongsScreenViewModel @Inject constructor(
     private fun evaluatePreloadWindow() {
         if (!preloadEnabled || !screenEntered) return
         val key = currentKey()
-        if (!isPagerEligible()) return
+        if (!isPagerEligible(key)) return
         val store = pageStores[key] ?: return
         if (store.pages.isEmpty() || store.fullyLoaded) return
         val activeScheduler = scheduler ?: return
@@ -226,15 +255,16 @@ class SongsScreenViewModel @Inject constructor(
         val missing = store.missingPages(window)
         if (missing.isNotEmpty()) activeScheduler.enqueue(missing)
     }
+
     /** Scheduler callback, hopped to the main thread. Stale (post key-switch) results are dropped. */
-    private fun handlePageLoaded(key: Boolean, store: SongsPageStore, page: Int, songs: List<MediaItem>) {
+    private fun handlePageLoaded(key: SongsViewKey, store: SongsPageStore, page: Int, songs: List<MediaItem>) {
         if (pageStores[key] !== store) return
         store.storePage(page, songs)
         Log.d(TAG, "Page $page loaded: ${songs.size} songs (isLast=${songs.size < store.pageSize})")
         republishFromStore(key, store)
     }
 
-    private fun republishFromStore(key: Boolean, store: SongsPageStore) {
+    private fun republishFromStore(key: SongsViewKey, store: SongsPageStore) {
         val list = store.contiguousPrefix()
         sessionCache[key] = list.toMutableList()
         _allSongs.value = list
@@ -242,7 +272,7 @@ class SongsScreenViewModel @Inject constructor(
         if (store.fullyLoaded) markFullyLoaded(key, store)
     }
 
-    private fun markFullyLoaded(key: Boolean, store: SongsPageStore) {
+    private fun markFullyLoaded(key: SongsViewKey, store: SongsPageStore) {
         val total = store.localPrefix.size + store.totalRemoteCount
         _totalSongCount.value = total
         if (_allSongsLoaded.value) return
@@ -273,7 +303,11 @@ class SongsScreenViewModel @Inject constructor(
             if (preloadEnabled) {
                 val store = pageStores.getOrPut(key) { SongsPageStore() }
                 if (store.pages.isEmpty()) {
-                    store.seedChunked(cached.filter(::isLocalSong), cached.filterNot(::isLocalSong), complete = key)
+                    store.seedChunked(
+                        cached.filter(::isLocalSong),
+                        cached.filterNot(::isLocalSong),
+                        complete = favoritesArriveComplete(key)
+                    )
                 }
                 republishFromStore(key, store)
                 maybeStartScheduler(key, store)
@@ -285,8 +319,8 @@ class SongsScreenViewModel @Inject constructor(
 
     private var getSongsJob: Job? = null
     fun getSongs() {
-        // A new load supersedes an in-flight one (favorites toggled, refresh,
-        // provider switch): cancel it instead of publishing a stale result.
+        // A new load supersedes an in-flight one (config switch, refresh,
+        // provider change): cancel it instead of publishing a stale result.
         getSongsJob?.cancel()
 
         getSongsJob = viewModelScope.launch {
@@ -295,11 +329,11 @@ class SongsScreenViewModel @Inject constructor(
                 val key = currentKey()
                 val songs = songRepository.getSongs(
                     MediaQuery.SongListQuery(
-                        sortBy = SongListSort.RECENTLY_ADDED,
-                        sortOrder = SortOrder.ASC,
+                        sortBy = key.sort,
+                        sortOrder = key.sortOrder,
                         limit = SONG_PAGE_SIZE,
                         startIndex = 0,
-                        favorite = key
+                        favorite = key.favoritesOnly
                     )
                 )
                 if (preloadEnabled) {
@@ -309,9 +343,9 @@ class SongsScreenViewModel @Inject constructor(
                     val local = songs.filter(::isLocalSong)
                     val remote = songs.filterNot(::isLocalSong)
                     val store = pageStores.getOrPut(key) { SongsPageStore() }
-                    // Favorites arrive complete in one response; anything else is
-                    // page 0 of a paged library.
-                    if (key)
+                    // Subsonic favorites arrive complete in one response; a
+                    // paged provider returns page 0 only.
+                    if (favoritesArriveComplete(key))
                         store.seedChunked(local, remote, complete = true)
                     else
                         store.reset(local, remote)
@@ -334,7 +368,7 @@ class SongsScreenViewModel @Inject constructor(
             // Pager mode: the near-bottom trigger just boosts the next
             // contiguous page to the front of the pool.
             val key = currentKey()
-            if (!isPagerEligible()) return
+            if (!isPagerEligible(key)) return
             val store = pageStores[key] ?: return
             if (store.fullyLoaded) return
             maybeStartScheduler(key, store)
@@ -349,11 +383,11 @@ class SongsScreenViewModel @Inject constructor(
                 val songOffset = _allSongs.value.size
                 val more = songRepository.getSongs(
                     MediaQuery.SongListQuery(
-                        sortBy = SongListSort.RECENTLY_ADDED,
-                        sortOrder = SortOrder.ASC,
+                        sortBy = key.sort,
+                        sortOrder = key.sortOrder,
                         limit = size,
                         startIndex = songOffset,
-                        favorite = key
+                        favorite = key.favoritesOnly
                     )
                 )
                 sessionCache.getOrPut(key) { _allSongs.value.toMutableList() }.addAll(more)
@@ -363,7 +397,7 @@ class SongsScreenViewModel @Inject constructor(
         }
     }
 
-    fun search(query: String){
+    fun search(query: String) {
         if (query.isBlank()) {
             _searchResults.value = emptyList()
             return
@@ -371,14 +405,27 @@ class SongsScreenViewModel @Inject constructor(
         viewModelScope.launch {
             _isLoading.value = true
             coroutineScope {
-                _searchResults.value = songRepository.getSongs(MediaQuery.SongListQuery(sortBy = SongListSort.RECENTLY_ADDED, sortOrder = SortOrder.ASC, searchTerm = query, startIndex = 0))
+                _searchResults.value = songRepository.getSongs(MediaQuery.SongListQuery(sortBy = _sort.value, sortOrder = _sortOrder.value, searchTerm = query, startIndex = 0))
             }
             _isLoading.value = false
         }
     }
+
+    fun setSorting(newSort: SongListSort) {
+        viewModelScope.launch {
+            localDataSettingsManager.saveSortSong(newSort)
+        }
+    }
+
+    fun setOrder(newSortOrder: SortOrder) {
+        viewModelScope.launch {
+            localDataSettingsManager.saveSortSongOrder(newSortOrder)
+        }
+    }
+
     fun setShowFavoritesOnly(showFavorites: Boolean) {
         viewModelScope.launch {
-            localDataSettingsManager.saveShowFavoriteOnly(showFavorites)
+            localDataSettingsManager.saveShowFavoriteSong(showFavorites)
         }
     }
 
@@ -386,7 +433,7 @@ class SongsScreenViewModel @Inject constructor(
         songId: String,
         rating: Int,
     ) {
-        val song =_allSongs.value.firstOrNull {
+        val song = _allSongs.value.firstOrNull {
             it.mediaMetadata.id == songId
         } ?: _searchResults.value.first {
             it.mediaMetadata.id == songId

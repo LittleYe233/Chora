@@ -1,4 +1,4 @@
-package com.craftworks.music.providers.local
+package com.craftworks.music.data.providers.media.local
 
 import android.content.Context
 import android.database.Cursor
@@ -28,7 +28,7 @@ object LocalNormalizer {
                 providerType = ProviderType.LOCAL_FOLDER,
                 name = artistName
             )),
-            imageUrl = albumId.toString(),
+            imageId = albumId.toString(),
             name = albumName,
             releaseYear = year,
             originalYear = year

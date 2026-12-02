@@ -1,4 +1,4 @@
-package com.craftworks.music.providers.local
+package com.craftworks.music.data.providers.media.local
 
 import android.content.ContentUris
 import android.content.Context
@@ -33,7 +33,7 @@ import com.craftworks.music.data.model.SongListSort
 import com.craftworks.music.data.model.TagListResponse
 import com.craftworks.music.data.model.User
 import com.craftworks.music.data.model.UserInfoResponse
-import com.craftworks.music.providers.MediaProvider
+import com.craftworks.music.data.providers.media.MediaProvider
 import com.craftworks.music.utils.PagingUtils
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -60,7 +60,7 @@ class LocalMediaProvider(var providerData: LocalProviderData) : MediaProvider() 
     override val providerMonochromeIcon: Boolean
         get() = true
     override val providerName: Int
-        get() = R.string.Source_Local
+        get() = R.string.source_local_folder
     @Transient
     private val _featureFlags: ProviderFeatures =
         ProviderFeatures.OFFLINE_PLAYBACK

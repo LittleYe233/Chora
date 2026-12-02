@@ -1,7 +1,6 @@
-package com.craftworks.music.providers.subsonic
+package com.craftworks.music.data.providers.media.subsonic
 
 import android.content.Context
-import android.util.Log
 import com.craftworks.music.BuildConfig
 import com.craftworks.music.R
 import com.craftworks.music.data.model.AlbumArtistDetailResponse
@@ -31,7 +30,7 @@ import com.craftworks.music.data.model.SongListSort
 import com.craftworks.music.data.model.TagListResponse
 import com.craftworks.music.data.model.User
 import com.craftworks.music.data.model.UserInfoResponse
-import com.craftworks.music.providers.MediaProvider
+import com.craftworks.music.data.providers.media.MediaProvider
 import com.craftworks.music.utils.PagingUtils
 import com.craftworks.music.utils.StringUtils
 import de.jensklingenberg.ktorfit.Ktorfit
@@ -63,7 +62,7 @@ open class SubsonicMediaProvider : MediaProvider() {
     companion object {
         private val ALBUM_ARTIST_SORT_BINDING = mapOf<AlbumArtistListSort, (MediaModel.Artist) -> Comparable<*>?>(
             AlbumArtistListSort.ALBUM_COUNT to { it.albumCount },
-            AlbumArtistListSort.FAVORITED to { it.userFavorite },
+            AlbumArtistListSort.FAVORITE to { it.userFavorite },
             AlbumArtistListSort.NAME to { it.name },
             AlbumArtistListSort.RATING to { it.userRating },
         )
@@ -80,7 +79,7 @@ open class SubsonicMediaProvider : MediaProvider() {
         get() = false
 
     override val providerName: Int
-        get() = R.string.Source_OpenSubsonic
+        get() = R.string.source_open_subsonic
 
     @Transient
     private val _featureFlags: ProviderFeatures =
@@ -104,14 +103,14 @@ open class SubsonicMediaProvider : MediaProvider() {
     @Transient
     override val supportedAlbumArtistSort: List<AlbumArtistListSort> = listOf(
         AlbumArtistListSort.ALBUM_COUNT,
-        AlbumArtistListSort.FAVORITED,
+        AlbumArtistListSort.FAVORITE,
         AlbumArtistListSort.NAME,
         AlbumArtistListSort.RATING,
     )
     @Transient
     override val supportedArtistSort: List<ArtistListSort> = listOf(
         ArtistListSort.ALBUM_COUNT,
-        ArtistListSort.FAVORITED,
+        ArtistListSort.FAVORITE,
         ArtistListSort.NAME,
         ArtistListSort.RATING,
     )
