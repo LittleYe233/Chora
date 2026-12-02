@@ -24,6 +24,7 @@
         <string name="No_Providers_Splash">You haven\'t added a media provider yet. Add one now to start listening to some tunes!</string>
         <string name="No_Providers_Done">All done! You can now start listening to some tunes!</string>
         <string name="Source_Navidrome" translatable="false">Navidrome</string>
+        <string name="Source_OpenSubsonic" translatable="false">OpenSubsonic</string>
         <string name="Source_Local">Local Folder</string>
         <!-- Local -->
             <string name="Label_Local_Directory">Directory:</string>
@@ -63,13 +64,6 @@
     <string name="Label_NoDescription">No Description Available.</string>
 
     <!-- Sorting -->
-    <string name="Label_Sorting">Sort By</string>
-    <string name="Label_Sort_Default">Default</string>
-    <string name="Label_Sort_Song_Title">Title</string>
-    <string name="Label_Sort_Song_Album">Album</string>
-    <string name="Label_Sort_Song_Artist">Artist</string>
-    <string name="Label_Sort_Song_Added_Asc">Added (oldest first)</string>
-    <string name="Label_Sort_Song_Added_Desc">Added (newest first)</string>
     <string name="Label_Total_Songs">All songs loaded — %1$d in library</string>
     <string name="Label_Total_Songs_Detail">All songs loaded — library: %1$s, loaded: %2$d</string>
     <string name="Label_Sort_Alphabetical">Alphabetical</string>

@@ -3,12 +3,12 @@ package com.craftworks.music.ui.elements.dialogs
 import android.content.Context
 import android.util.Patterns
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,12 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -53,16 +53,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavHostController
 import com.craftworks.music.R
-import com.craftworks.music.data.NavidromeProvider
+import com.craftworks.music.data.model.MediaProviderData
+import com.craftworks.music.data.model.MusicFolder
 import com.craftworks.music.data.model.Screen
-import com.craftworks.music.managers.LocalProviderManager
-import com.craftworks.music.managers.NavidromeManager
+import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.managers.settings.MediaProviderSettingsManager
-import com.craftworks.music.providers.navidrome.getNavidromeStatus
-import com.craftworks.music.providers.navidrome.navidromeStatus
+import com.craftworks.music.providers.local.LocalMediaProvider
+import com.craftworks.music.providers.local.LocalProviderData
+import com.craftworks.music.providers.subsonic.SubsonicMediaProvider
+import com.craftworks.music.providers.subsonic.SubsonicProviderData
 import com.craftworks.music.ui.elements.bounceClick
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -163,20 +166,24 @@ fun CreateMediaProviderDialog(
     setShowDialog: (Boolean) -> Unit,
     context: Context = LocalContext.current
 ) {
+    var isError: Boolean by remember { mutableStateOf(false) }
     var url: String by remember { mutableStateOf("") }
     var username: String by remember { mutableStateOf("") }
     var password: String by remember { mutableStateOf("") }
+    var credentials: String by remember { mutableStateOf("") }
     var allowCerts: Boolean by remember { mutableStateOf(false) }
 
     var dir: String by remember { mutableStateOf("/Music/") }
 
     val coroutineScope = rememberCoroutineScope()
 
-    Dialog(onDismissRequest = { setShowDialog(false) }) {
+    Dialog(
+        onDismissRequest = { setShowDialog(false) },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Column(
             modifier = Modifier
-                .shadow(12.dp, RoundedCornerShape(24.dp))
-                .clip(RoundedCornerShape(24.dp))
+                .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surface)
                 .padding(24.dp)
                 .widthIn(max = 320.dp)
@@ -203,7 +210,7 @@ fun CreateMediaProviderDialog(
                 onExpandedChange = { expanded = !expanded },
             ) {
                 TextField(
-                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                     readOnly = true,
                     value = selectedOptionText,
                     onValueChange = {},
@@ -247,8 +254,24 @@ fun CreateMediaProviderDialog(
                         onClick = {
                             coroutineScope.launch {
                                 try {
-                                    LocalProviderManager.addFolder(dir)
-                                    setShowDialog(false)
+
+                                    val provider = LocalMediaProvider(
+                                        LocalProviderData("")
+                                    ).apply {
+                                        data = MediaProviderData(listOf(Pair(MusicFolder(dir,dir), true)))
+                                    }
+
+                                    provider.init(context)
+                                    try {
+                                        MediaProviderManager.addProvider(provider)
+                                        setShowDialog(false)
+                                    }
+                                    catch (ex: Exception) {
+                                        println(ex.message)
+                                        println(ex.stackTrace)
+                                        isError = true
+                                    }
+                                    //LocalProviderManager.addFolder(dir)
                                 } catch (_: Exception) {
                                     // DO NOTHING
                                 }
@@ -278,7 +301,7 @@ fun CreateMediaProviderDialog(
                         label = { Text(stringResource(R.string.Label_Navidrome_URL)) },
                         placeholder = { Text("http://domain.tld:<port>") },
                         singleLine = true,
-                        isError = navidromeStatus.value == "Invalid URL"
+                        isError = isError
                     )
                     /* USERNAME */
                     OutlinedTextField(
@@ -286,7 +309,7 @@ fun CreateMediaProviderDialog(
                         onValueChange = { username = it },
                         label = { Text(stringResource(R.string.Label_Navidrome_Username)) },
                         singleLine = true,
-                        isError = navidromeStatus.value == "Wrong username or password"
+                        isError = isError // TODO("Check credentials error")
                     )
                     /* PASSWORD */
                     var passwordVisible by remember { mutableStateOf(false) }
@@ -313,7 +336,7 @@ fun CreateMediaProviderDialog(
                                 )
                             }
                         },
-                        isError = navidromeStatus.value == "Wrong username or password"
+                        isError = isError // TODO("Check URL error")
                     )
 
                     /* Allow Self Signed Certs */
@@ -333,6 +356,8 @@ fun CreateMediaProviderDialog(
                         Switch(checked = allowCerts, onCheckedChange = { allowCerts = it })
                     }
 
+                    // TODO("Check error")
+                    /*
                     if (navidromeStatus.value != "") {
                         Column(
                             modifier = Modifier
@@ -348,29 +373,37 @@ fun CreateMediaProviderDialog(
                                 modifier = Modifier.padding(vertical = 6.dp)
                             )
                         }
-                    }
+                    }*/
 
-                    Crossfade (
-                        navidromeStatus.value == "ok"
+                    Crossfade(
+                        true//navidromeStatus.value == "ok" TODO("Check error")
                     ) {
                         if (it) {
                             Button(
                                 onClick = {
                                     coroutineScope.launch {
-                                        val server = NavidromeProvider(
-                                            url,
-                                            url,
-                                            username,
-                                            password,
-                                            true,
-                                            allowCerts
+                                        val provider = SubsonicMediaProvider(
+                                            SubsonicProviderData(
+                                                url = url,
+                                                username = username,
+                                                allowSelfSignedCert = allowCerts,
+                                            )
                                         )
-                                        NavidromeManager.addServer(server)
-                                        AppearanceSettingsManager(context).setUsername(username)
 
-                                        navidromeStatus.value = ""
+                                        provider.init(context)
+                                        try {
+                                            val auth = provider.authenticate(username, password)
+                                            provider.providerData.credentials = auth.credential
 
-                                        setShowDialog(false)
+                                            MediaProviderManager.addProvider(provider)
+                                            AppearanceSettingsManager(context).setUsername(username)
+                                            setShowDialog(false)
+                                        }
+                                        catch (ex: Exception) {
+                                            println(ex.message)
+                                            println(ex.stackTrace)
+                                            isError = true
+                                        }
                                     }
                                 },
                                 modifier = Modifier
@@ -378,17 +411,17 @@ fun CreateMediaProviderDialog(
                                     .weight(1f)
                                     .fillMaxWidth()
                                     .bounceClick(),
-                                enabled = navidromeStatus.value == "ok"
+                                enabled = true//navidromeStatus.value == "ok" TODO("Enable only when it's ok I presume?")
                             ) {
                                 Text(
                                     stringResource(R.string.Action_Add)
                                 )
                             }
-                        }
-                        else {
+                        } else {
                             OutlinedButton(
                                 onClick = {
-                                    val server = NavidromeProvider(
+                                    TODO("Figure out this (I'm too lazy rn)")
+                                    /*val server = NavidromeProvider(
                                         url,
                                         url,
                                         username,
@@ -398,7 +431,7 @@ fun CreateMediaProviderDialog(
                                     )
                                     coroutineScope.launch {
                                         getNavidromeStatus(server)
-                                    }
+                                    }*/
                                 },
                                 modifier = Modifier
                                     .height(50.dp)

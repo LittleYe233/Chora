@@ -6,10 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.MediaMetadata
 import com.craftworks.music.data.datasource.lrclib.LrclibDataSource
-import com.craftworks.music.data.datasource.navidrome.NavidromeDataSource
 import com.craftworks.music.data.datasource.netease.NeteaseDataSource
 import com.craftworks.music.data.model.Lyric
-import com.craftworks.music.managers.NavidromeManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -29,8 +27,7 @@ object LyricsState {
 @Singleton
 class LyricsRepository @Inject constructor(
     val lrclibDataSource: LrclibDataSource,
-    val neteaseDataSource: NeteaseDataSource,
-    val navidromeDataSource: NavidromeDataSource
+    val neteaseDataSource: NeteaseDataSource
 ) {
     private var lyricsFetchJob: Job? = null
 
@@ -38,6 +35,7 @@ class LyricsRepository @Inject constructor(
         // Try getting lyrics through navidrome, first synced then plain.
         // If that fails, try LRCLIB.net or NetEase.
         // If we turned them off, or we cannot find lyrics, then return an empty list
+        //TODO("Fetch lyrics from the current media provider")
 
         if (metadata?.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION) {
             LyricsState.lyrics.value = listOf()
@@ -51,26 +49,25 @@ class LyricsRepository @Inject constructor(
                 LyricsState.loading.value = true;
 
                 coroutineScope {
-                    val isLocal =
-                        metadata?.extras?.getString("navidromeID")?.startsWith("Local_") ?: false
+                    val isLocal = metadata?.extras?.getString("id")?.startsWith("Local_") ?: false
 
-                    val navidromeSyncedDeferred = async {
-                        if (NavidromeManager.checkActiveServers() && !isLocal) {
-                            navidromeDataSource.getNavidromeSyncedLyrics(
-                                metadata?.extras?.getString("navidromeID") ?: "",
-                                ignoreCachedResponse
-                            )
-                        } else null
-                    }
-
-                    val navidromePlainDeferred = async {
-                        if (NavidromeManager.checkActiveServers() && !isLocal) {
-                            navidromeDataSource.getNavidromePlainLyrics(
-                                metadata,
-                                ignoreCachedResponse
-                            )
-                        } else null
-                    }
+//                    val navidromeSyncedDeferred = async {
+//                        if (NavidromeManager.checkActiveServers() && !isLocal) {
+//                            navidromeDataSource.getNavidromeSyncedLyrics(
+//                                metadata?.extras?.getString("navidromeID") ?: "",
+//                                ignoreCachedResponse
+//                            )
+//                        } else null
+//                    }
+//
+//                    val navidromePlainDeferred = async {
+//                        if (NavidromeManager.checkActiveServers() && !isLocal) {
+//                            navidromeDataSource.getNavidromePlainLyrics(
+//                                metadata,
+//                                ignoreCachedResponse
+//                            )
+//                        } else null
+//                    }
 
                     val lrcLibDeferred = async {
                         if (LyricsState.useLrcLib) lrclibDataSource.getLrcLibLyrics(
@@ -83,8 +80,8 @@ class LyricsRepository @Inject constructor(
                         if (LyricsState.useNetEase) neteaseDataSource.getNeteaseLyrics(metadata) else null
                     }
 
-                    val navidromeSynced = navidromeSyncedDeferred.await().orEmpty()
-                    val navidromePlain = navidromePlainDeferred.await().orEmpty()
+//                    val navidromeSynced = navidromeSyncedDeferred.await().orEmpty()
+//                    val navidromePlain = navidromePlainDeferred.await().orEmpty()
                     val lrcLib = lrcLibDeferred.await().orEmpty()
                     val netEase = netEaseDeferred.await().orEmpty()
 
@@ -95,12 +92,12 @@ class LyricsRepository @Inject constructor(
                         return@coroutineScope
                     }
 
-                    if (navidromeSynced.size > 1) {
-                        Log.d("LYRICS", "Got Navidrome synced lyrics")
-                        LyricsState.lyrics.value = navidromeSynced
-                        LyricsState.loading.value = false
-                        return@coroutineScope
-                    }
+//                    if (navidromeSynced.size > 1) {
+//                        Log.d("LYRICS", "Got Navidrome synced lyrics")
+//                        LyricsState.lyrics.value = navidromeSynced
+//                        LyricsState.loading.value = false
+//                        return@coroutineScope
+//                    }
 
                     if (netEase.size > 1) {
                         Log.d("LYRICS", "Using NetEase Synced Lyrics")
@@ -111,10 +108,10 @@ class LyricsRepository @Inject constructor(
 
                     // fallback to plain lyrics
                     when {
-                        navidromePlain.isNotEmpty() -> {
-                            Log.d("LYRICS", "Using Navidrome Plain Lyrics")
-                            LyricsState.lyrics.value = navidromePlain
-                        }
+//                        navidromePlain.isNotEmpty() -> {
+//                            Log.d("LYRICS", "Using Navidrome Plain Lyrics")
+//                            LyricsState.lyrics.value = navidromePlain
+//                        }
 
                         lrcLib.isNotEmpty() -> {
                             Log.d("LYRICS", "Using LRCLIB Plain Lyrics")

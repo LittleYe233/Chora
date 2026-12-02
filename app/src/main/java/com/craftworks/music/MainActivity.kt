@@ -111,9 +111,9 @@ import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.rememberDrawerState
 import com.craftworks.music.data.BottomNavItem
+import com.craftworks.music.data.model.ProviderFeatures
 import com.craftworks.music.data.model.Screen
-import com.craftworks.music.managers.LocalProviderManager
-import com.craftworks.music.managers.NavidromeManager
+import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppTheme
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.player.ChoraMediaLibraryService
@@ -334,13 +334,10 @@ class MainActivity : ComponentActivity() {
                 var showNoProvidersDialog by rememberSaveable { mutableStateOf(false) }
 
                 LaunchedEffect(Unit) {
-                    val folders = LocalProviderManager.getAllFolders()
-                    val servers = NavidromeManager.getAllServers()
-
-                    showNoProvidersDialog = !(folders.isEmpty() && servers.isEmpty())
+                    showNoProvidersDialog = MediaProviderManager.allProviders.value.isEmpty()
                 }
 
-                if (!showNoProvidersDialog) {
+                if (showNoProvidersDialog) {
                     if (isTv) {
                         OnboardingDialog { showNoProvidersDialog = true }
                     } else {
@@ -668,6 +665,7 @@ fun AnimatedBottomNavBar(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+    val currentProvider by MediaProviderManager.currentProvider.collectAsStateWithLifecycle()
 
     val orderedNavItems = AppearanceSettingsManager(context).bottomNavItemsFlow.collectAsState(
         initial = listOf(
@@ -686,6 +684,11 @@ fun AnimatedBottomNavBar(
             )
         )
     ).value
+
+    orderedNavItems.first {it.screenRoute == "radio_screen"}.enabled =
+        currentProvider?.featureFlags?.has(ProviderFeatures.INTERNET_RADIO) ?: false
+    orderedNavItems.first {it.screenRoute == "playlist_screen"}.enabled =
+        currentProvider?.featureFlags?.has(ProviderFeatures.PLAYLIST) ?: false
 
     if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT) {
         val expanded by remember { derivedStateOf { scaffoldState.bottomSheetState.targetValue == SheetValue.Expanded } }
@@ -820,7 +823,8 @@ fun AnimatedBottomNavBar(
     }
 }
 
-fun formatMilliseconds(seconds: Int): String {
+// TODO("Move these utils funtions to a separated utils package")
+fun formatSeconds(seconds: Int): String {
     return String.format(Locale.getDefault(), "%02d:%02d", seconds / 60, seconds % 60)
 }
 

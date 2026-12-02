@@ -1,7 +1,6 @@
 package com.craftworks.music.ui.elements
 
 import android.content.Context
-import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -16,19 +15,21 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,18 +44,19 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.craftworks.music.R
-import com.craftworks.music.data.NavidromeProvider
 import com.craftworks.music.data.repository.LyricsState
-import com.craftworks.music.managers.LocalProviderManager
-import com.craftworks.music.managers.NavidromeManager
-import com.craftworks.music.managers.settings.AppearanceSettingsManager
+import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.MediaProviderSettingsManager
+import com.craftworks.music.providers.MediaProvider
+import com.craftworks.music.providers.local.LocalMediaProvider
+import com.craftworks.music.providers.local.LocalProviderData
 import com.craftworks.music.ui.elements.dialogs.EditLrcLibUrlDialog
 import kotlinx.coroutines.runBlocking
 
 @Preview
 @Composable
-fun LocalProviderCard(local: String = "", context: Context = LocalContext.current){
+fun ProviderCard(provider: MediaProvider = LocalMediaProvider(LocalProviderData(""))){
+    val currentProvider by MediaProviderManager.currentProvider.collectAsStateWithLifecycle()
     Row(modifier = Modifier
         .padding(bottom = 12.dp)
         .clip(RoundedCornerShape(12.dp))
@@ -62,9 +64,9 @@ fun LocalProviderCard(local: String = "", context: Context = LocalContext.curren
         verticalAlignment = Alignment.CenterVertically) {
         // Provider Icon
         Icon(
-            imageVector = ImageVector.vectorResource(R.drawable.s_m_local_filled),
-            tint = MaterialTheme.colorScheme.primary,
-            contentDescription = "Folder Icon",
+            imageVector = ImageVector.vectorResource(provider.providerIcon),
+            tint = if (provider.providerMonochromeIcon) MaterialTheme.colorScheme.primary else Color.Unspecified,
+            contentDescription = "Provider Icon",
             modifier = Modifier
                 .padding(start = 20.dp, end = 16.dp)
                 .height(32.dp)
@@ -73,21 +75,42 @@ fun LocalProviderCard(local: String = "", context: Context = LocalContext.curren
         // Provider Name
         Column(modifier = Modifier.weight(1f).padding(vertical = 10.dp)) {
             Text(
-                text = stringResource(R.string.Source_Local),
+                text = stringResource(provider.providerName),
                 color = MaterialTheme.colorScheme.onBackground,
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier
             )
-            Text(
+            /*Text(
                 text = local,
                 color = MaterialTheme.colorScheme.onBackground.copy(0.75f),
                 style = MaterialTheme.typography.bodyMedium,
+            )*/
+        }
+
+        // Make current Button
+        Button(
+            onClick = {
+                MediaProviderManager.setCurrentProvider(provider)
+            },
+            shape = CircleShape,
+            modifier = Modifier
+                .size(32.dp),
+            contentPadding = PaddingValues(2.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
+        ) {
+            Icon(
+                imageVector = if (currentProvider == provider) Icons.Rounded.CheckCircle else Icons.Rounded.Check,
+                tint = MaterialTheme.colorScheme.onBackground,
+                contentDescription = "Make current provider",
+                modifier = Modifier
+                    .height(32.dp)
+                    .size(32.dp)
             )
         }
 
         // Delete Button
         Button(
-            onClick = { LocalProviderManager.removeFolder(local) },
+            onClick = { TODO("Delete this") },
             shape = CircleShape,
             modifier = Modifier
                 .size(32.dp),
@@ -125,6 +148,8 @@ fun LocalProviderCard(local: String = "", context: Context = LocalContext.curren
     }
 }
 
+// TODO("I wanna die")
+/*
 @Preview
 @Composable
 fun NavidromeProviderCard(
@@ -209,7 +234,7 @@ fun NavidromeProviderCard(
 
         Spacer(Modifier.width(20.dp))
     }
-}
+}*/
 
 @Preview
 @Composable

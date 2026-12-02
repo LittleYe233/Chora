@@ -69,8 +69,7 @@ import androidx.media3.ui.compose.state.rememberRepeatButtonState
 import androidx.media3.ui.compose.state.rememberShuffleButtonState
 import com.craftworks.music.R
 import com.craftworks.music.data.repository.LyricsState
-import com.craftworks.music.formatMilliseconds
-import com.craftworks.music.providers.navidrome.downloadNavidromeSong
+import com.craftworks.music.formatSeconds
 import com.craftworks.music.ui.elements.bounceClick
 import com.craftworks.music.ui.elements.moveClick
 import kotlinx.coroutines.delay
@@ -205,7 +204,7 @@ fun PlaybackProgressSlider(
                 .fillMaxWidth()
         ) {
             Text(
-                text = remember(currentValue) { formatMilliseconds(currentValue.toInt() / 1000) },
+                text = remember(currentValue) { formatSeconds(currentValue.toInt() / 1000) },
                 fontWeight = FontWeight.Light,
                 textAlign = TextAlign.Start,
                 color = color.copy(alpha = 0.5f),
@@ -215,7 +214,7 @@ fun PlaybackProgressSlider(
                 maxLines = 1
             )
             Text(
-                text = remember(currentDuration) { formatMilliseconds(currentDuration.toInt() / 1000) },
+                text = remember(currentDuration) { formatSeconds(currentDuration.toInt() / 1000) },
                 fontWeight = FontWeight.Light,
                 textAlign = TextAlign.End,
                 color = color.copy(alpha = 0.5f),
@@ -374,7 +373,8 @@ fun DownloadButton(color: Color, size: Dp, metadata: MediaMetadata?, enabled: Bo
         onClick = {
             coroutineScope.launch {
                 metadata?.let {
-                    downloadNavidromeSong(context, it)
+                    TODO("Download song")
+                    //downloadNavidromeSong(context, it)
                 }
             }
         },

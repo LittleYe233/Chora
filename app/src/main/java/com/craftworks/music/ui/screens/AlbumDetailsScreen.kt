@@ -71,11 +71,14 @@ import androidx.navigation.compose.rememberNavController
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.craftworks.music.R
+import com.craftworks.music.data.model.ProviderFeatures
+import com.craftworks.music.data.model.id
+import com.craftworks.music.data.model.providerId
 import com.craftworks.music.fadingEdge
-import com.craftworks.music.formatMilliseconds
+import com.craftworks.music.formatSeconds
+import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.player.SongHelper
-import com.craftworks.music.providers.navidrome.downloadNavidromeAlbum
 import com.craftworks.music.ui.elements.GenrePill
 import com.craftworks.music.ui.elements.HorizontalSongCard
 import com.craftworks.music.ui.elements.dialogs.AddSongToPlaylist
@@ -216,7 +219,7 @@ fun AlbumDetails(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = currentAlbum[0].mediaMetadata.artist.toString() + " • " + formatMilliseconds(currentAlbum[0].mediaMetadata.durationMs?.div(1000)?.toInt() ?: 0),
+                            text = currentAlbum[0].mediaMetadata.artist.toString() + " • " + formatSeconds(currentAlbum[0].mediaMetadata.durationMs?.div(1000)?.toInt() ?: 0),
                             color = MaterialTheme.colorScheme.onBackground,
                             fontWeight = FontWeight.Normal,
                             fontSize = MaterialTheme.typography.titleMedium.fontSize,
@@ -235,18 +238,19 @@ fun AlbumDetails(
                     }
 
                     // Star/unstar button and download album, NAVIDROME ONLY
-                    if (currentAlbum[0].mediaMetadata.extras?.getString("navidromeID")?.startsWith("Local_") == false) {
+                    if (MediaProviderManager.getProvider(currentAlbum[0].mediaMetadata.providerId?:"")
+                            ?.featureFlags?.has(ProviderFeatures.FAVORITES)?:false) {
                         Button(
                             onClick = {
                                 coroutineScope.launch {
                                     if (isStarred)
-                                        viewModel.unstarAlbum(
-                                            currentAlbum[0].mediaMetadata.extras?.getString("navidromeID").toString()
-                                        )
+                                        currentAlbum[0].mediaMetadata.id?.let {
+                                            viewModel.unstarAlbum(it)
+                                        }
                                     else
-                                        viewModel.starAlbum(
-                                            currentAlbum[0].mediaMetadata.extras?.getString("navidromeID").toString()
-                                        )
+                                        currentAlbum[0].mediaMetadata.id?.let {
+                                            viewModel.starAlbum(it)
+                                        }
                                     viewModel.loadAlbumDetails(selectedAlbumId)
                                     isStarred = !isStarred
                                 }
@@ -284,7 +288,8 @@ fun AlbumDetails(
                         Button(
                             onClick = {
                                 coroutineScope.launch {
-                                    downloadNavidromeAlbum(context, currentAlbum[0].mediaMetadata.title.toString(), currentAlbum.subList(1, currentAlbum.size))
+                                    TODO("Download album")
+                                    //downloadNavidromeAlbum(context, currentAlbum[0].mediaMetadata.title.toString(), currentAlbum.subList(1, currentAlbum.size))
                                 }
                             },
                             shape = RoundedCornerShape(12.dp),
@@ -341,13 +346,13 @@ fun AlbumDetails(
                         onClick = {
                             mediaController?.shuffleModeEnabled = true
                             coroutineScope.launch {
-                            val random = currentAlbum.subList(1, currentAlbum.size).indices.random()
-                            SongHelper.play(
-                                currentAlbum.subList(1, currentAlbum.size),
-                                random,
-                                mediaController
-                            )
-                                }
+                                val random = currentAlbum.subList(1, currentAlbum.size).indices.random()
+                                SongHelper.play(
+                                    currentAlbum.subList(1, currentAlbum.size),
+                                    random,
+                                    mediaController
+                                )
+                            }
                         },
                         modifier = Modifier.widthIn(min = 128.dp, max = 320.dp)
                     ) {

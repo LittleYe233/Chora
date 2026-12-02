@@ -1,7 +1,9 @@
 package com.craftworks.music.managers.preload
 
 import androidx.media3.common.MediaItem
-import com.craftworks.music.data.datasource.navidrome.NavidromeDataSource
+
+/** Page size of the provider-backed all-songs list. */
+const val SONG_PAGE_SIZE = 100
 
 /**
  * Sparse per-page song storage backing the all-songs list preloader.
@@ -15,7 +17,7 @@ import com.craftworks.music.data.datasource.navidrome.NavidromeDataSource
  * Not thread-safe by itself: mutations are confined to the ViewModel's
  * main-thread scope.
  */
-class SongsPageStore(val pageSize: Int = NavidromeDataSource.API_SONG_PAGE_SIZE) {
+class SongsPageStore(val pageSize: Int = SONG_PAGE_SIZE) {
 
     /** Page index -> songs of that page (short/empty page = library end marker). */
     val pages = mutableMapOf<Int, List<MediaItem>>()
