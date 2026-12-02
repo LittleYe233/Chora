@@ -1,13 +1,17 @@
 package com.craftworks.music.data.model
 
+import android.os.Build
 import android.os.Bundle
+import android.os.Parcelable
 import androidx.core.net.toUri
 import androidx.media.utils.MediaConstants.METADATA_KEY_IS_EXPLICIT
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.StarRating
 import com.craftworks.music.R
 import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.data.providers.media.MediaProvider
+import kotlinx.parcelize.Parcelize
 import kotlinx.serialization.Serializable
 
 abstract class MediaModel()
@@ -20,6 +24,7 @@ abstract class MediaModel()
         return MediaProviderManager.getProvider(providerId)
     }
 
+    @Serializable
     data class Album(
         override val id: String,
         override val providerId: String,
@@ -57,6 +62,19 @@ abstract class MediaModel()
         val userRating: Int? = null,
         val version: String? = null
     ) : MediaModel() {
+        companion object {
+            fun fromMediaItem(mi: MediaItem): MediaModel.Album {
+                return MediaModel.Album(
+                    id = mi.mediaMetadata.id?:"",
+                    providerId = mi.mediaMetadata.providerId?:"",
+                    providerType = ProviderType.entries[mi.mediaMetadata.providerType?:0],
+                    name = mi.mediaMetadata.title.toString(),
+                    imageUrl = mi.mediaMetadata.artworkUri.toString(),
+                    imageId = mi.mediaMetadata.extras?.getString("imageId")
+                    // TODO : Complete that
+                )
+            }
+        }
         fun toMediaItem(): androidx.media3.common.MediaItem {
             return toMediaItem(getProvider())
         }
@@ -81,6 +99,7 @@ abstract class MediaModel()
                             putString("providerId", this@Album.providerId)
                             putInt("providerType", this@Album.providerType.ordinal)
                             putBoolean("userFavorite", this@Album.userFavorite == true)
+                            putParcelableArrayList("artists", ArrayList(this@Album.artists))
                             putString("imageId", this@Album.imageId)
                         }
                     )
@@ -94,6 +113,7 @@ abstract class MediaModel()
     }
 
     @Serializable
+    @Parcelize
     data class Artist(
         override val id: String,
         override val providerId: String,
@@ -113,7 +133,7 @@ abstract class MediaModel()
         val uploadedImage: String? = null,
         val userFavorite: Boolean? = null,
         val userRating: Int? = null
-    ) : MediaModel() {
+    ) : MediaModel(), Parcelable {
         fun toMediaItem(): androidx.media3.common.MediaItem {
             val mediaMetadata =
                 MediaMetadata.Builder()
@@ -151,13 +171,14 @@ abstract class MediaModel()
     }
 
     @Serializable
+    @Parcelize
     data class Genre(
         val albumCount: Int? = null,
         val imageId: String? = null,
         val imageUrl: String? = null,
         val name: String,
         val songCount: Int? = null
-    )
+    ) : Parcelable
 
     data class InternetRadioStation(
         override val id: String,
@@ -331,6 +352,7 @@ abstract class MediaModel()
                             putString("imageId", this@Song.imageId)
                             putString("format", this@Song.format)
                             putLong("bitrate", this@Song.bitRate?.toLong() ?: 0)
+                            putParcelableArrayList("artists", ArrayList(this@Song.artists))
                             putBoolean("userFavorite", this@Song.userFavorite ?: false)
                             putBoolean(METADATA_KEY_IS_EXPLICIT, this@Song.explicit == true)
                             putString("lyricsArtist", if (this@Song.artists.isNotEmpty()) this@Song.artists[0].name else this@Song.artistName)
@@ -358,6 +380,15 @@ val MediaMetadata.providerType: Int?
 
 val MediaMetadata.favorite: Boolean?
     get() = extras?.getBoolean("userFavorite")
+
+@Suppress("UNCHECKED_CAST")
+val MediaMetadata.artists: List<MediaModel.Artist>?
+    get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        extras?.getParcelableArrayList("artists", MediaModel.Artist::class.java)
+    } else {
+        @Suppress("DEPRECATION")
+        extras?.getParcelableArrayList("artists")
+    }
 
 
 fun MediaMetadata.getProvider(): MediaProvider? {

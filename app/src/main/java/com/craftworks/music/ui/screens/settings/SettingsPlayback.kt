@@ -76,7 +76,7 @@ fun S_PlaybackScreen(navHostController: NavHostController = rememberNavControlle
                 navigationIcon = {
                     IconButton(
                         onClick = {
-                            navHostController.navigate(Screen.Setting.route) {
+                            navHostController.navigate(Screen.Settings) {
                                 launchSingleTop = true
                             }
                         },
@@ -219,7 +219,7 @@ fun S_PlaybackScreen(navHostController: NavHostController = rememberNavControlle
                         settingsSubtitle = if (eqEnabled) stringResource(R.string.Setting_Equalizer_Status_Enabled) else stringResource(R.string.Setting_Equalizer_Status_Disabled),
                         settingsIcon = ImageVector.vectorResource(R.drawable.outline_line_weight_24),
                         toggleEvent = {
-                            navHostController.navigate(Screen.S_Equalizer.route) {
+                            navHostController.navigate(Screen.S_Equalizer) {
                                 launchSingleTop = true
                             }
                         }

@@ -70,7 +70,7 @@ fun S_EqualizerScreen(navHostController: NavHostController = rememberNavControll
                 actions = {
                     IconButton(
                         onClick = {
-                            navHostController.navigate(Screen.S_Playback.route) {
+                            navHostController.navigate(Screen.S_Playback) {
                                 launchSingleTop = true
                             }
                         },

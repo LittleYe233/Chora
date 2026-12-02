@@ -20,8 +20,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,13 +81,14 @@ import com.craftworks.music.ui.elements.AlbumCard
 import com.craftworks.music.ui.elements.dialogs.dialogFocusable
 import com.craftworks.music.ui.viewmodels.ArtistsScreenViewModel
 import kotlinx.coroutines.launch
-import java.net.URLEncoder
 
 @OptIn(ExperimentalComposeUiApi::class)
 @ExperimentalFoundationApi
 @Composable
 @Preview
 fun ArtistDetails(
+    selectedArtistId: String? = null,
+    selectedArtistImage: String? = null,
     navHostController: NavHostController = rememberNavController(),
     mediaController: MediaController? = null,
     viewModel: ArtistsScreenViewModel = hiltViewModel()
@@ -98,6 +100,10 @@ fun ArtistDetails(
     val imageFadingEdge = Brush.verticalGradient(listOf(Color.Red.copy(0.75f), Color.Transparent))
 
     val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(selectedArtistId) {
+        if (selectedArtistId != null) viewModel.loadArtistDetails(selectedArtistId)
+    }
 
     // Loading spinner
     AnimatedVisibility(
@@ -134,7 +140,7 @@ fun ArtistDetails(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+                    top = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding(),
                 )
                 .dialogFocusable(),
             columns = GridCells.Adaptive(96.dp),
@@ -157,8 +163,8 @@ fun ArtistDetails(
                         //Image and Name
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
-                                .data(artist?.imageUrl)  // TODO("Call provider's getImageUrl")
-                                .diskCacheKey(artist?.id)
+                                .data(selectedArtistImage ?: artist?.imageUrl ?: artist?.imageId?.let {artist.getProvider()?.getImageUrl(it)} ?: "")
+                                .diskCacheKey(selectedArtistId)
                                 .crossfade(true)
                                 .build(),
                             placeholder = painterResource(R.drawable.s_a_username),
@@ -373,8 +379,7 @@ fun ArtistDetails(
                     AlbumCard(
                         album = album,
                         onClick = {
-                            val encodedImage = URLEncoder.encode(album.mediaMetadata.artworkUri.toString(), "UTF-8")
-                            navHostController.navigate(Screen.AlbumDetails.route + "/${album.mediaMetadata.id}/$encodedImage") {
+                            navHostController.navigate(Screen.AlbumDetails(album.mediaMetadata.id?:"", album.mediaMetadata.artworkUri.toString())) {
                                 launchSingleTop = true
                             }
                         },

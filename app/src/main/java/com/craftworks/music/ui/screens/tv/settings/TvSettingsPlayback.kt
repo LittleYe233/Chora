@@ -105,7 +105,7 @@ fun TvS_PlaybackScreen(navHostController: NavHostController = rememberNavControl
                 },
                 icon = ImageVector.vectorResource(R.drawable.outline_line_weight_24),
                 onClick = {
-                    navHostController.navigate(Screen.S_Equalizer.route) {
+                    navHostController.navigate(Screen.S_Equalizer) {
                         launchSingleTop = true
                     }
                 }

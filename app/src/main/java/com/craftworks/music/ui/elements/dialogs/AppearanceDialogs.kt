@@ -50,6 +50,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.craftworks.music.R
 import com.craftworks.music.data.BottomNavItem
+import com.craftworks.music.data.model.Screen
 import com.craftworks.music.managers.settings.AppTheme
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.ui.elements.bounceClick
@@ -101,9 +102,7 @@ fun NameDialog(setShowDialog: (Boolean) -> Unit = {} ) {
             OutlinedTextField(
                 value = usernameTextField,
                 onValueChange = {
-                    runBlocking {
-                        AppearanceSettingsManager(context).setUsername(it)
-                    }
+                    usernameTextField = it
                 },
                 label = { stringResource(R.string.appearance_username) },
                 singleLine = true
@@ -112,7 +111,7 @@ fun NameDialog(setShowDialog: (Boolean) -> Unit = {} ) {
         confirmButton = {
             Button(onClick = {
                 runBlocking {
-                    AppearanceSettingsManager(context).setUsername(username)
+                    AppearanceSettingsManager(context).setUsername(usernameTextField)
                     setShowDialog(false)
                 }
             }) {
@@ -402,25 +401,25 @@ fun NavbarItemsDialog(setShowDialog: (Boolean) -> Unit) {
                             //region Default Values
                             mutableStateListOf(
                                 BottomNavItem(
-                                    "Home", R.drawable.rounded_home_24, "home_screen"
+                                    "Home", R.drawable.rounded_home_24, Screen.Home
                                 ), BottomNavItem(
                                     "Albums",
                                     R.drawable.rounded_library_music_24,
-                                    "album_screen"
+                                    Screen.Albums
                                 ), BottomNavItem(
                                     "Songs",
                                     R.drawable.round_music_note_24,
-                                    "songs_screen"
+                                    Screen.Songs
                                 ), BottomNavItem(
                                     "Artists",
                                     R.drawable.rounded_artist_24,
-                                    "artists_screen"
+                                    Screen.Artists
                                 ), BottomNavItem(
-                                    "Radios", R.drawable.rounded_radio, "radio_screen"
+                                    "Radios", R.drawable.rounded_radio, Screen.Radios
                                 ), BottomNavItem(
                                     "Playlists",
                                     R.drawable.placeholder,
-                                    "playlist_screen"
+                                    Screen.Playlists
                                 )
                             ) //endregion
                         )
