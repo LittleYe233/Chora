@@ -1,6 +1,5 @@
 package com.craftworks.music.ui.viewmodels
 
-import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -11,6 +10,7 @@ import com.craftworks.music.data.model.ProviderType
 import com.craftworks.music.data.model.SongListSort
 import com.craftworks.music.data.model.SortOrder
 import com.craftworks.music.data.model.id
+import com.craftworks.music.data.model.providerType
 import com.craftworks.music.data.providers.media.navidrome.NavidromeMediaProvider
 import com.craftworks.music.data.repository.SongRepository
 import com.craftworks.music.managers.DataRefreshManager
@@ -39,7 +39,8 @@ import javax.inject.Inject
 class SongsScreenViewModel @Inject constructor(
     private val songRepository: SongRepository,
     private val localDataSettingsManager: LocalDataSettingsManager,
-    private val playbackSettingsManager: PlaybackSettingsManager
+    private val playbackSettingsManager: PlaybackSettingsManager,
+    private val miscSettingsManager: MiscSettingsManager
 ) : ViewModel() {
 
     companion object {
@@ -147,7 +148,7 @@ class SongsScreenViewModel @Inject constructor(
         key.favoritesOnly && MediaProviderManager.currentProvider.value !is NavidromeMediaProvider
 
     private fun isLocalSong(song: MediaItem): Boolean =
-        song.mediaMetadata.extras?.getInt("providerType") == ProviderType.LOCAL_FOLDER.ordinal
+        song.mediaMetadata.providerType == ProviderType.LOCAL_FOLDER
 
     //region Preload lifecycle
 
@@ -431,9 +432,9 @@ class SongsScreenViewModel @Inject constructor(
             localDataSettingsManager.saveShowFavoriteSong(showFavorites)
         }
     }
-    fun downloadSong(song: MediaItem, context: Context) {
+    fun downloadSong(song: MediaItem) {
         viewModelScope.launch {
-            songRepository.downloadSong(song, context, MiscSettingsManager(context).downloadTemplateFlow.first())
+            songRepository.downloadSong(song, miscSettingsManager.downloadTemplateFlow.first())
         }
     }
 

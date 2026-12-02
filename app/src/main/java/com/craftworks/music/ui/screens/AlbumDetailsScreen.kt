@@ -468,7 +468,7 @@ fun AlbumDetails(
                                                 contentPadding = if (isCompact) PaddingValues(0.dp) else ButtonDefaults.ContentPadding
                                             ) {
                                                 Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
-                                                AnimatedVisibility(visible = !isCompact) {
+                                                if(!isCompact) {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         Spacer(Modifier.width(8.dp))
                                                         Text("Play")
@@ -723,7 +723,7 @@ fun AlbumDetails(
                         DropdownMenuItem(
                             onClick = {
                                 coroutineScope.launch {
-                                    viewModel.downloadAlbum(currentAlbum.subList(1, currentAlbum.size), context)
+                                    viewModel.downloadAlbum(currentAlbum.subList(1, currentAlbum.size))
                                 }
                                 showBottomSheet = false
                             },

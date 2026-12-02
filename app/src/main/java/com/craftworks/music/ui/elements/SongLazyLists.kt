@@ -143,7 +143,7 @@ private fun topVisibleRemotePageIndex(
     songList: List<MediaItem>
 ): Int {
     val localCount = songList.count {
-        it.mediaMetadata.providerType == ProviderType.LOCAL_FOLDER.ordinal
+        it.mediaMetadata.providerType == ProviderType.LOCAL_FOLDER
     }
     val remoteIndex = firstVisibleIndex - localCount
     return if (remoteIndex <= 0) 0 else remoteIndex / SONG_PAGE_SIZE

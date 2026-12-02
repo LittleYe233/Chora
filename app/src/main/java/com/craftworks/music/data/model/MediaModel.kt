@@ -9,8 +9,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.StarRating
 import com.craftworks.music.R
-import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.data.providers.media.MediaProvider
+import com.craftworks.music.managers.MediaProviderManager
 import kotlinx.parcelize.Parcelize
 import kotlinx.serialization.Serializable
 
@@ -67,7 +67,7 @@ abstract class MediaModel()
                 return MediaModel.Album(
                     id = mi.mediaMetadata.id?:"",
                     providerId = mi.mediaMetadata.providerId?:"",
-                    providerType = ProviderType.entries[mi.mediaMetadata.providerType?:0],
+                    providerType = mi.mediaMetadata.providerType ?: throw Exception("Missing Provider Type"),
                     name = mi.mediaMetadata.title.toString(),
                     imageUrl = mi.mediaMetadata.artworkUri.toString(),
                     imageId = mi.mediaMetadata.extras?.getString("imageId")
@@ -347,7 +347,7 @@ abstract class MediaModel()
                         Bundle().apply {
                             putString("id", this@Song.id)
                             putString("providerId", this@Song.providerId)
-                            putInt("providerType", this@Song.providerType.ordinal)
+                            putString("providerType", this@Song.providerType.name)
                             putString("albumId", this@Song.albumId)
                             putString("imageId", this@Song.imageId)
                             putString("format", this@Song.format)
@@ -356,6 +356,7 @@ abstract class MediaModel()
                             putBoolean("userFavorite", this@Song.userFavorite ?: false)
                             putBoolean(METADATA_KEY_IS_EXPLICIT, this@Song.explicit == true)
                             putString("lyricsArtist", if (this@Song.artists.isNotEmpty()) this@Song.artists[0].name else this@Song.artistName)
+                            this@Song.gain?.track?.let{ putFloat("replayGain", it) }
                         }
                     )
                     .build()
@@ -375,8 +376,8 @@ val MediaMetadata.id: String?
 val MediaMetadata.providerId: String?
     get() = extras?.getString("providerId")
 
-val MediaMetadata.providerType: Int?
-    get() = extras?.getInt("providerType")
+val MediaMetadata.providerType: ProviderType?
+    get() = extras?.getString("providerType")?.let{ ProviderType.valueOf(it) }
 
 val MediaMetadata.favorite: Boolean?
     get() = extras?.getBoolean("userFavorite")
