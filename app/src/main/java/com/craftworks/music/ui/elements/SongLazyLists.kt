@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
@@ -50,9 +49,7 @@ import com.craftworks.music.data.model.ProviderType
 import com.craftworks.music.data.model.id
 import com.craftworks.music.data.model.providerId
 import com.craftworks.music.data.model.providerType
-import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.preload.SONG_PAGE_SIZE
-import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.player.SongHelper
 import com.craftworks.music.ui.viewmodels.AlbumScreenViewModel
 import com.craftworks.music.ui.viewmodels.SongsScreenViewModel
@@ -77,25 +74,19 @@ fun SongsHorizontalColumn(
 
     val scope = rememberCoroutineScope()
 
-    val showDividers by AppearanceSettingsManager(LocalContext.current).showProviderDividersFlow.collectAsStateWithLifecycle(true)
-
     // Report the page index (0-based, page size = SONG_PAGE_SIZE) of the
     // topmost visible remote song, so the ViewModel can preload ahead of it.
     if (onTopVisibleRemotePageChanged != null && isSearch == false) {
         val currentList by rememberUpdatedState(songList)
-        val currentDividers by rememberUpdatedState(showDividers)
         val currentCallback by rememberUpdatedState(onTopVisibleRemotePageChanged)
         LaunchedEffect(listState) {
             snapshotFlow { listState.firstVisibleItemIndex }
                 .distinctUntilChanged()
                 .collect { firstIndex ->
-                    currentCallback(
-                        topVisibleRemotePageIndex(firstIndex, currentList, currentDividers)
-                    )
+                    currentCallback(topVisibleRemotePageIndex(firstIndex, currentList))
                 }
         }
     }
-
     // Load more songs at scroll
         LaunchedEffect(listState) {
             if (songList.size % 100 != 0) return@LaunchedEffect
@@ -122,44 +113,18 @@ fun SongsHorizontalColumn(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // Group songs by their source (Local or Navidrome)
-        val groupedSongs = songList.groupBy { song ->
-            song.mediaMetadata.providerId
-        }
 
-        groupedSongs.forEach { (providerId, songsInGroup) ->
-            if (showDividers && groupedSongs.size > 1) {
-                item {
-                    HorizontalDivider(
-                        modifier = Modifier
-                            .height(1.dp)
-                            .fillMaxWidth(),
-                            //.background(MaterialTheme.colorScheme.background),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-                    )
-                    Text(
-                        text = MediaProviderManager.getProvider(providerId?:"")?.providerName?.let {stringResource(it)} ?: "",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            //.background(MaterialTheme.colorScheme.background)
-                            .padding(8.dp)
-                    )
-                }
-            }
-            itemsIndexed(songsInGroup) { index, song ->
-                HorizontalSongCard(
-                    song = song,
-                    onClick = {
-                        println("Starting song at index: $index")
-                        scope.launch {
-                            SongHelper.play(songsInGroup, index, mediaController)
-                        }
-                    },
-                    mediaController = mediaController
-                )
-            }
+        itemsIndexed(songList) { index, song ->
+            HorizontalSongCard(
+                song = song,
+                onClick = {
+                    println("Starting song at index: $index")
+                    scope.launch {
+                        SongHelper.play(songList, index, mediaController)
+                    }
+                },
+                mediaController = mediaController
+            )
         }
 
         if (footer != null) {
@@ -170,31 +135,18 @@ fun SongsHorizontalColumn(
 
 /**
  * Maps the LazyColumn's first visible item index to the 0-based page index of
- * the topmost visible remote song, mirroring the exact item layout
- * (optional per-group header + group items). Local songs and headers map to
- * remote page 0.
+ * the topmost visible remote song. The list is rendered in store order —
+ * local songs first, then the remote pages — so local songs map to page 0.
  */
 private fun topVisibleRemotePageIndex(
     firstVisibleIndex: Int,
-    songList: List<MediaItem>,
-    showDividers: Boolean
+    songList: List<MediaItem>
 ): Int {
-    val groups = songList.groupBy { song ->
-        if (song.mediaMetadata.providerType == ProviderType.LOCAL_FOLDER.ordinal) "Local" else "Remote"
+    val localCount = songList.count {
+        it.mediaMetadata.providerType == ProviderType.LOCAL_FOLDER.ordinal
     }
-    val showHeaders = showDividers && groups.size > 1
-    var running = 0
-    for ((groupName, songs) in groups) {
-        if (showHeaders) {
-            if (firstVisibleIndex == running) return 0   // resting on a group header
-            running++
-        }
-        if (firstVisibleIndex < running + songs.size)
-            return if (groupName == "Local") 0
-            else (firstVisibleIndex - running) / SONG_PAGE_SIZE
-        running += songs.size
-    }
-    return 0
+    val remoteIndex = firstVisibleIndex - localCount
+    return if (remoteIndex <= 0) 0 else remoteIndex / SONG_PAGE_SIZE
 }
 //endregion
 
@@ -210,8 +162,6 @@ fun AlbumGrid(
 ){
     val gridState = rememberLazyGridState()
     val coroutineScope = rememberCoroutineScope()
-
-    val showDividers by AppearanceSettingsManager(LocalContext.current).showProviderDividersFlow.collectAsStateWithLifecycle(true)
 
     // Group songs by their source (Local or Navidrome)
     val groupedAlbums = albums.groupBy {
@@ -244,69 +194,26 @@ fun AlbumGrid(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(12.dp)
     ) {
-        if (showDividers && groupedAlbums.size > 1) {
-            groupedAlbums.forEach { (providerId, albumsInGroup) ->
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column (Modifier.padding(start = 12.dp)) {
-                        HorizontalDivider(
-                            modifier = Modifier
-                                .height(1.dp)
-                                .fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-                        )
-                        Text(
-                            text = MediaProviderManager.getProvider(providerId?:"")?.providerName?.let { stringResource(it) } ?: "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(8.dp)
-                        )
+        items(
+            items = albums,
+            key = { it.mediaId }
+        ) { album ->
+            AlbumCard(album = album,
+                onClick = {
+                    onAlbumSelected(album)
+                },
+                onPlay = {
+                    coroutineScope.launch {
+                        val mediaItems = viewModel.getAlbum(album.mediaMetadata.id ?: "")
+                        if (mediaItems.isNotEmpty())
+                            SongHelper.play(
+                                mediaItems = mediaItems.subList(1, mediaItems.size),
+                                index = 0,
+                                mediaController = mediaController
+                            )
                     }
-
                 }
-                itemsIndexed(albumsInGroup) { index, album ->
-                    AlbumCard(album = album,
-                        onClick = {
-                            onAlbumSelected(album)
-                        },
-                        onPlay = {
-                            coroutineScope.launch {
-                                val mediaItems = viewModel.getAlbum(album.mediaMetadata.id ?: "")
-                                if (mediaItems.isNotEmpty())
-                                    SongHelper.play(
-                                        mediaItems = mediaItems.subList(1, mediaItems.size),
-                                        index = 0,
-                                        mediaController = mediaController
-                                    )
-                            }
-                        }
-                    )
-                }
-            }
-        }
-        else {
-            items(
-                items = albums,
-                key = { it.mediaId }
-            ) { album ->
-                AlbumCard(album = album,
-                    onClick = {
-                        onAlbumSelected(album)
-                    },
-                    onPlay = {
-                        coroutineScope.launch {
-                            val mediaItems = viewModel.getAlbum(album.mediaMetadata.id ?: "")
-                            if (mediaItems.isNotEmpty())
-                                SongHelper.play(
-                                    mediaItems = mediaItems.subList(1, mediaItems.size),
-                                    index = 0,
-                                    mediaController = mediaController
-                                )
-                        }
-                    }
-                )
-            }
+            )
         }
     }
 }
@@ -322,13 +229,6 @@ fun AlbumGrid(
     val gridState = rememberLazyGridState()
     val coroutineScope = rememberCoroutineScope()
 
-    val showDividers by AppearanceSettingsManager(LocalContext.current).showProviderDividersFlow.collectAsStateWithLifecycle(true)
-
-    // Group songs by their source (Local or Navidrome)
-    val groupedAlbums = albums.groupBy { song ->
-        song.mediaMetadata.providerId
-    }
-
     LazyVerticalGrid(
         columns = GridCells.Adaptive(96.dp),
         modifier = Modifier
@@ -339,69 +239,26 @@ fun AlbumGrid(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(12.dp)
     ) {
-        if (false) {
-            groupedAlbums.forEach { (providerId, albumsInGroup) ->
-                item(key = providerId,span = { GridItemSpan(maxLineSpan) }) {
-                    Column (Modifier.padding(start = 12.dp)) {
-                        HorizontalDivider(
-                            modifier = Modifier
-                                .height(1.dp)
-                                .fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-                        )
-                        Text(
-                            text = MediaProviderManager.getProvider(providerId?:"")?.providerName?.let { stringResource(it) } ?: "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(8.dp)
-                        )
+        items(
+            items = albums,
+            key = { it.mediaId }
+        ) { album ->
+            AlbumCard(album = album,
+                onClick = {
+                    onAlbumSelected(album)
+                },
+                onPlay = {
+                    coroutineScope.launch {
+                        val mediaItems = onGetAlbum(album.mediaMetadata.id ?: "")
+                        if (mediaItems.isNotEmpty())
+                            SongHelper.play(
+                                mediaItems = mediaItems.subList(1, mediaItems.size),
+                                index = 0,
+                                mediaController = mediaController
+                            )
                     }
-
                 }
-                itemsIndexed(albumsInGroup) { index, album ->
-                    AlbumCard(album = album,
-                        onClick = {
-                            onAlbumSelected(album)
-                        },
-                        onPlay = {
-                            coroutineScope.launch {
-                                val mediaItems = onGetAlbum(album.mediaMetadata.id ?: "")
-                                if (mediaItems.isNotEmpty())
-                                    SongHelper.play(
-                                        mediaItems = mediaItems.subList(1, mediaItems.size),
-                                        index = 0,
-                                        mediaController = mediaController
-                                    )
-                            }
-                        }
-                    )
-                }
-            }
-        }
-        else {
-            items(
-                items = albums,
-                key = { it.mediaId }
-            ) { album ->
-                AlbumCard(album = album,
-                    onClick = {
-                        onAlbumSelected(album)
-                    },
-                    onPlay = {
-                        coroutineScope.launch {
-                            val mediaItems = onGetAlbum(album.mediaMetadata.id ?: "")
-                            if (mediaItems.isNotEmpty())
-                                SongHelper.play(
-                                    mediaItems = mediaItems.subList(1, mediaItems.size),
-                                    index = 0,
-                                    mediaController = mediaController
-                                )
-                        }
-                    }
-                )
-            }
+            )
         }
     }
 }
@@ -413,9 +270,6 @@ fun AlbumRow(
     onAlbumSelected: (album: MediaItem) -> Unit,
     onPlay: (album: MediaItem) -> Unit,
 ){
-    val showProviderDividers by AppearanceSettingsManager(LocalContext.current).showProviderDividersFlow.collectAsStateWithLifecycle(true)
-    val dividerIndex = albums.indexOfFirst { it.mediaMetadata.providerType == ProviderType.LOCAL_FOLDER.ordinal }
-
     LazyRow(
         modifier = Modifier
             .fillMaxSize()
@@ -427,31 +281,6 @@ fun AlbumRow(
             items = albums,
             key = { _, album -> album.mediaId }
         ) { index, album ->
-            // Show divider between local and navidrome albums
-            if (showProviderDividers) {
-                if (index == dividerIndex && index != albums.lastIndex && index != 0) {
-                    Row(
-                        modifier = Modifier.padding(start = 12.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.Start
-                    ) {
-                        VerticalDivider(
-                            modifier = Modifier
-                                .height(172.dp)
-                                .width(1.dp),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-                        )
-                        Text(
-                            text = stringResource(R.string.source_local_folder),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                            modifier = Modifier
-                                .rotateVertically(),
-                        )
-                    }
-                }
-            }
-
             AlbumCard(
                 album = album,
                 onClick = {
@@ -475,9 +304,6 @@ fun ArtistsGrid(
     onArtistSelected: (artist: MediaModel.Artist) -> Unit
 ){
     val gridState = rememberLazyGridState()
-    val showProviderDividers by AppearanceSettingsManager(LocalContext.current).showProviderDividersFlow.collectAsStateWithLifecycle(true)
-
-    val groupedArtists = artists.groupBy { artist -> artist.getProvider()}
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(96.dp),
@@ -489,42 +315,13 @@ fun ArtistsGrid(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(12.dp)
     ) {
-        if (showProviderDividers && groupedArtists.size > 1) {
-            groupedArtists.forEach { (provider, artistsInGroup) ->
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(Modifier.padding(start = 12.dp)) {
-                        HorizontalDivider(
-                            modifier = Modifier
-                                .height(1.dp)
-                                .fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-                        )
-                        Text(
-                            text = provider?.providerName?.let { stringResource(it) } ?: "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(8.dp)
-                        )
-                    }
-
-                }
-                itemsIndexed(artistsInGroup) { index, artist ->
-                    ArtistCard(artist = artist, onClick = {
-                        onArtistSelected(artist)
-                    })
-                }
-            }
-        } else {
-            items(
-                items = artists,
-                key = { it.id }
-            ) { artist ->
-                ArtistCard(artist = artist, onClick = {
-                    onArtistSelected(artist)
-                })
-            }
+        items(
+            items = artists,
+            key = { it.id }
+        ) { artist ->
+            ArtistCard(artist = artist, onClick = {
+                onArtistSelected(artist)
+            })
         }
     }
 }
