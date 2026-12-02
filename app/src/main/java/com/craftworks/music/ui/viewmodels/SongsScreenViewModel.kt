@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -79,7 +80,10 @@ class SongsScreenViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            localDataSettingsManager.showFavoriteOnly.collect { favorites ->
+            // Every settings manager shares one DataStore, so its flow re-emits
+            // on any unrelated write; only a real toggle may reconfigure the list
+            // (which shuts down in-flight preload pages).
+            localDataSettingsManager.showFavoriteOnly.distinctUntilChanged().collect { favorites ->
                 _showFavoritesOnly.value = favorites
                 onDisplayConfigChanged()
             }
