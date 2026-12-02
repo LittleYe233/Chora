@@ -94,13 +94,14 @@ fun SongsScreen(
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         viewModel.libraryLoadedEvent.collect { (serverCount, loadedCount) ->
-            snackbarHostState.showSnackbar(
-                context.getString(
-                    R.string.Label_Total_Songs_Detail,
-                    serverCount?.toString() ?: "?",
-                    loadedCount
-                )
-            )
+            // The server-reported library size is optional: no provider exposes
+            // it, so fall back to the loaded-count-only message instead of a "?".
+            val message = if (serverCount != null) {
+                context.getString(R.string.Label_Total_Songs_Detail, serverCount.toString(), loadedCount)
+            } else {
+                context.getString(R.string.Label_Total_Songs, loadedCount)
+            }
+            snackbarHostState.showSnackbar(message)
         }
     }
 

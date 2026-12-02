@@ -29,13 +29,6 @@ class SongsPageStore(val pageSize: Int = SONG_PAGE_SIZE) {
     var endPageIndex: Int? = null
         private set
 
-    /**
-     * Server-reported library size (remote songs, non-favorites combinations
-     * only). Lets [fullyLoaded] trigger without fetching a guaranteed-empty
-     * page when the total is an exact multiple of [pageSize].
-     */
-    var expectedTotal: Int? = null
-
     /** Replaces the store with a fresh first-page load (pull-to-refresh / initial). */
     fun reset(localPrefix: List<MediaItem>, firstRemotePage: List<MediaItem>) {
         this.pages.clear()
@@ -100,10 +93,13 @@ class SongsPageStore(val pageSize: Int = SONG_PAGE_SIZE) {
     val totalRemoteCount: Int
         get() = pages.values.sumOf { it.size }
 
-    /** True once the contiguous prefix covers the known final page. */
+    /**
+     * True once the contiguous prefix covers the final page. The end is only
+     * known from a short page, so a library whose size is an exact multiple of
+     * [pageSize] costs one extra (empty) fetch before it reports as loaded.
+     */
     val fullyLoaded: Boolean
-        get() = (endPageIndex != null && contiguousEndPage() > endPageIndex!!) ||
-                (expectedTotal != null && contiguousEndPage() * pageSize >= expectedTotal!!)
+        get() = endPageIndex != null && contiguousEndPage() > endPageIndex!!
 
     private fun markEnd(index: Int) {
         if (endPageIndex == null || index < endPageIndex!!)
