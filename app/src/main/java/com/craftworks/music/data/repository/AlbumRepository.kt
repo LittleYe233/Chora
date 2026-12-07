@@ -9,14 +9,22 @@ import javax.inject.Singleton
 
 @Singleton
 class AlbumRepository @Inject constructor() {
+    private companion object {
+        const val TAG = "AlbumRepository"
+    }
+
     suspend fun getAlbums(
         query: MediaQuery.AlbumListQuery
     ): List<MediaItem> = coroutineScope {
-        MediaProviderManager.currentProvider.value?.getAlbumList(query)?.map { it.toMediaItem() } ?: listOf()
+        providerCall(TAG, emptyList()) {
+            MediaProviderManager.currentProvider.value?.getAlbumList(query)?.map { it.toMediaItem() } ?: listOf()
+        }
     }
 
     suspend fun getAlbum(albumId: String): List<MediaItem>? = coroutineScope {
-        val album = MediaProviderManager.currentProvider.value?.getAlbumDetail(albumId)
-        if (album != null) listOf(album.toMediaItem()) + (album.songs.map { it.toMediaItem() }) else null
+        providerCall<List<MediaItem>?>(TAG, null) {
+            val album = MediaProviderManager.currentProvider.value?.getAlbumDetail(albumId)
+            if (album != null) listOf(album.toMediaItem()) + (album.songs.map { it.toMediaItem() }) else null
+        }
     }
 }

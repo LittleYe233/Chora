@@ -14,27 +14,38 @@ import javax.inject.Singleton
 
 @Singleton
 class ArtistRepository @Inject constructor() {
+    private companion object {
+        const val TAG = "ArtistRepository"
+    }
 
     suspend fun getArtists(
         query: MediaQuery.AlbumArtistListQuery
     ): List<MediaModel.Artist> = coroutineScope {
-        MediaProviderManager.currentProvider.value?.getAlbumArtistList(query) ?: listOf()
+        providerCall(TAG, emptyList()) {
+            MediaProviderManager.currentProvider.value?.getAlbumArtistList(query) ?: listOf()
+        }
     }
 
     suspend fun getArtistAlbums(artistId: String): List<MediaItem> = coroutineScope {
-        MediaProviderManager.currentProvider.value?.getAlbumList(MediaQuery.AlbumListQuery(
-            AlbumListSort.NAME,
-            SortOrder.ASC,
-            startIndex = 0,
-            artistIds = listOf(artistId)
-        ))?.map { it.toMediaItem() } ?: listOf()
+        providerCall(TAG, emptyList()) {
+            MediaProviderManager.currentProvider.value?.getAlbumList(MediaQuery.AlbumListQuery(
+                AlbumListSort.NAME,
+                SortOrder.ASC,
+                startIndex = 0,
+                artistIds = listOf(artistId)
+            ))?.map { it.toMediaItem() } ?: listOf()
+        }
     }
 
     suspend fun getArtistDetail(artistId: String): AlbumArtistDetailResponse? = coroutineScope {
-        MediaProviderManager.currentProvider.value?.getAlbumArtistDetail(artistId)
+        providerCall<AlbumArtistDetailResponse?>(TAG, null) {
+            MediaProviderManager.currentProvider.value?.getAlbumArtistDetail(artistId)
+        }
     }
 
     suspend fun getArtistInfo(artistId: String): AlbumArtistInfo? = coroutineScope {
-        MediaProviderManager.currentProvider.value?.getAlbumArtistInfo(artistId)
+        providerCall<AlbumArtistInfo?>(TAG, null) {
+            MediaProviderManager.currentProvider.value?.getAlbumArtistInfo(artistId)
+        }
     }
 }

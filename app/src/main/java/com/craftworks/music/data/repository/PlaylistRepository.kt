@@ -9,29 +9,48 @@ import javax.inject.Singleton
 
 @Singleton
 class PlaylistRepository @Inject constructor() {
+    private companion object {
+        const val TAG = "PlaylistRepository"
+    }
 
     suspend fun getPlaylists(query: MediaQuery.PlaylistListQuery): List<MediaItem> = coroutineScope {
-        MediaProviderManager.currentProvider.value?.getPlaylistList(query)?.map { it.toMediaItem() } ?: listOf()
+        providerCall(TAG, emptyList()) {
+            MediaProviderManager.currentProvider.value?.getPlaylistList(query)?.map { it.toMediaItem() } ?: listOf()
+        }
     }
 
     suspend fun getPlaylistSongs(playlistId: String): List<MediaItem> = coroutineScope {
-        MediaProviderManager.currentProvider.value?.getPlaylistSongList(playlistId)?.map { it.toMediaItem() } ?: listOf()
+        providerCall(TAG, emptyList()) {
+            MediaProviderManager.currentProvider.value?.getPlaylistSongList(playlistId)?.map { it.toMediaItem() } ?: listOf()
+        }
     }
 
     suspend fun createPlaylist(name: String, comment: String = "", songsToAdd: List<String>, public: Boolean) {
-        val playlistId = MediaProviderManager.currentProvider.value?.createPlaylist(name, comment, public = public)
-        if (playlistId != null) addSongsToPlaylist(playlistId, songsToAdd)
+        providerCall(TAG, Unit) {
+            val playlistId = MediaProviderManager.currentProvider.value?.createPlaylist(name, comment, public = public)
+            if (playlistId != null) addSongsToPlaylist(playlistId, songsToAdd)
+            Unit
+        }
     }
 
     suspend fun addSongsToPlaylist(playlistId: String, songsToAdd: List<String>) {
-        MediaProviderManager.currentProvider.value?.addToPlaylist(playlistId, songsToAdd)
+        providerCall(TAG, Unit) {
+            MediaProviderManager.currentProvider.value?.addToPlaylist(playlistId, songsToAdd)
+            Unit
+        }
     }
 
     suspend fun removeSongsFromPlaylist(playlistId: String, songsToRemove: List<String>) {
-        MediaProviderManager.currentProvider.value?.removeFromPlaylist(playlistId,songsToRemove)
+        providerCall(TAG, Unit) {
+            MediaProviderManager.currentProvider.value?.removeFromPlaylist(playlistId, songsToRemove)
+            Unit
+        }
     }
 
     suspend fun deletePlaylist(playlistId: String) {
-        MediaProviderManager.currentProvider.value?.deletePlaylist(playlistId)
+        providerCall(TAG, Unit) {
+            MediaProviderManager.currentProvider.value?.deletePlaylist(playlistId)
+            Unit
+        }
     }
 }

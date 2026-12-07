@@ -23,33 +23,48 @@ import javax.inject.Singleton
 class SongRepository @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
+    private companion object {
+        const val TAG = "SongRepository"
+    }
 
     suspend fun getSongs(query: MediaQuery.SongListQuery): List<MediaItem> = coroutineScope {
-        MediaProviderManager.currentProvider.value?.getSongList(query)?.map { it.toMediaItem() } ?: listOf()
+        providerCall(TAG, emptyList()) {
+            MediaProviderManager.currentProvider.value?.getSongList(query)?.map { it.toMediaItem() } ?: listOf()
+        }
     }
 
     suspend fun getSong(songId: String): MediaItem? = coroutineScope {
-        MediaProviderManager.currentProvider.value?.getSongDetail(songId)?.toMediaItem()
+        providerCall<MediaItem?>(TAG, null) {
+            MediaProviderManager.currentProvider.value?.getSongDetail(songId)?.toMediaItem()
+        }
     }
     
     suspend fun setSongRating(
         songId: String, rating: Int = 0
     ) {
-        MediaProviderManager.currentProvider.value?.setRating(listOf(songId), rating, LibraryType.SONG)
+        providerCall(TAG, Unit) {
+            MediaProviderManager.currentProvider.value?.setRating(listOf(songId), rating, LibraryType.SONG)
+            Unit
+        }
     }
 
     suspend fun getSimilarSongs(songId: String, count: Int) : List<MediaItem> = coroutineScope {
-        MediaProviderManager.currentProvider.value?.getSimilarSongs(songId, count)?.map { it.toMediaItem() } ?: listOf()
+        providerCall(TAG, emptyList()) {
+            MediaProviderManager.currentProvider.value?.getSimilarSongs(songId, count)?.map { it.toMediaItem() } ?: listOf()
+        }
     }
 
     suspend fun scrobbleSong(songId: String, position: Int, playbackRate: Float, event: ScrobbleEvent?, submission: Boolean) {
-        MediaProviderManager.currentProvider.value?.scrobble(
-            id=songId,
-            position = position,
-            playbackRate = playbackRate,
-            event = event,
-            submission = submission
-        )
+        providerCall(TAG, Unit) {
+            MediaProviderManager.currentProvider.value?.scrobble(
+                id=songId,
+                position = position,
+                playbackRate = playbackRate,
+                event = event,
+                submission = submission
+            )
+            Unit
+        }
     }
 
     fun downloadSong(song: MediaMetadata, template: String, playlistName: String = "{playlist}", playlistIndex: String = "{playlist_index}") {

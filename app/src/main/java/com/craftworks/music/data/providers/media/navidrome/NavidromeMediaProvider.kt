@@ -20,6 +20,8 @@ import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.logging.SIMPLE
 import io.ktor.client.plugins.plugin
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.takeFrom
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.util.AttributeKey
@@ -173,6 +175,9 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
 
     private val ktorfit: Ktorfit by lazy {
         val ktorClient = HttpClient(OkHttp) {
+            // Non-2xx bodies are error payloads (for example {"error":"Not authenticated"}),
+            // not API models; fail with ResponseException instead of trying to deserialise them.
+            expectSuccess = true
             install(createClientPlugin("NavidromeAuthHeaders") {
                 onRequest { request, _ ->
                     if (request.attributes.getOrNull(isPublicKey) ?: false) return@onRequest
@@ -235,9 +240,13 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
                         }
                     }
 
-                    request.headers["X-ND-Authorization"] = "Bearer $newToken"
+                    // The intercepted builder has already been executed once, so rebuild the
+                    // request with the refreshed token instead of mutating and re-sending it.
+                    val authorizedRequest = HttpRequestBuilder().takeFrom(request)
+                    authorizedRequest.headers.remove("X-ND-Authorization")
+                    authorizedRequest.headers.append("X-ND-Authorization", "Bearer $newToken")
 
-                    return@intercept execute(request)
+                    return@intercept execute(authorizedRequest)
                 }
 
                 originalCall

@@ -7,11 +7,21 @@ import javax.inject.Singleton
 
 @Singleton
 class StarredRepository @Inject constructor() {
-     suspend fun starItem(ids: List<String>, type: LibraryType) {
-         MediaProviderManager.currentProvider.value?.createFavorite(ids, type);
-     }
+    private companion object {
+        const val TAG = "StarredRepository"
+    }
 
-     suspend fun unStarItem(ids: List<String>, type: LibraryType) {
-         MediaProviderManager.currentProvider.value?.deleteFavorite(ids, type);
-     }
+    suspend fun starItem(ids: List<String>, type: LibraryType) {
+        providerCall(TAG, Unit) {
+            MediaProviderManager.currentProvider.value?.createFavorite(ids, type)
+            Unit
+        }
+    }
+
+    suspend fun unStarItem(ids: List<String>, type: LibraryType) {
+        providerCall(TAG, Unit) {
+            MediaProviderManager.currentProvider.value?.deleteFavorite(ids, type)
+            Unit
+        }
+    }
 }

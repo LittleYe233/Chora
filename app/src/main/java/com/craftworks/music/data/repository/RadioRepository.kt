@@ -8,20 +8,34 @@ import javax.inject.Singleton
 
 @Singleton
 class RadioRepository @Inject constructor() {
-
-    suspend fun getRadios(): List<MediaModel.InternetRadioStation> = coroutineScope {
-        MediaProviderManager.currentProvider.value?.getInternetRadioStations() ?: listOf()
+    private companion object {
+        const val TAG = "RadioRepository"
     }
 
-    suspend fun createRadio(name:String, streamUrl:String, homepageUrl:String) {
-        MediaProviderManager.currentProvider.value?.createInternetRadioStation(name, streamUrl, homepageUrl)
+    suspend fun getRadios(): List<MediaModel.InternetRadioStation> = coroutineScope {
+        providerCall(TAG, emptyList()) {
+            MediaProviderManager.currentProvider.value?.getInternetRadioStations() ?: listOf()
+        }
+    }
+
+    suspend fun createRadio(name: String, streamUrl: String, homepageUrl: String) {
+        providerCall(TAG, Unit) {
+            MediaProviderManager.currentProvider.value?.createInternetRadioStation(name, streamUrl, homepageUrl)
+            Unit
+        }
     }
 
     suspend fun modifyRadio(radio: MediaModel.InternetRadioStation) {
-        MediaProviderManager.getProvider(radio.providerId)?.updateInternetRadioStation(radio.id,radio.name, radio.streamUrl, radio.homepageUrl)
+        providerCall(TAG, Unit) {
+            MediaProviderManager.getProvider(radio.providerId)?.updateInternetRadioStation(radio.id, radio.name, radio.streamUrl, radio.homepageUrl)
+            Unit
+        }
     }
 
-    suspend fun deleteRadio(providerId: String, id: String){
-        MediaProviderManager.getProvider(providerId)?.deleteInternetRadioStation(id)
+    suspend fun deleteRadio(providerId: String, id: String) {
+        providerCall(TAG, Unit) {
+            MediaProviderManager.getProvider(providerId)?.deleteInternetRadioStation(id)
+            Unit
+        }
     }
 }
