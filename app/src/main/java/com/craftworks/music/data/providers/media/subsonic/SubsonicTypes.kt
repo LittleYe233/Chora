@@ -482,7 +482,7 @@ data class SubsonicStructuredLyrics(
                 lines = listOf(
                     LyricsLine(
                         startMs = -1,
-                        lines = listOf(Lyric(text = line.fastJoinToString { it.value }))
+                        lines = listOf(Lyric(text = line.fastJoinToString("\n") { it.value }))
                     )
                 )
             )
@@ -611,10 +611,17 @@ data class SubsonicStructuredLyrics(
             source = LyricSource.MEDIA_PROVIDER,
             lines = line
                 .groupBy { (it.start ?: 0) + lyricOffset }
-                .map { (timestamp, lines) ->
-                    val lyricText = lines.fastJoinToString(" ") { it.value }
+                .map { (timestamp, grouped) ->
+                    // OpenSubsonic sends a translation as an extra line carrying the
+                    // same timestamp. Keep the first line as the main lyric and add
+                    // the remaining ones as background parts so they render smaller,
+                    // instead of concatenating them into one sentence.
+                    val main = separateBackgroundLyrics(grouped.first().value, timestamp)
+                    val translations = grouped.drop(1).flatMap { translation ->
+                        separateBackgroundLyrics(translation.value, timestamp).lines
+                    }.map { it.copy(role = LyricsRole.BG) }
 
-                    separateBackgroundLyrics(lyricText, timestamp)
+                    main.copy(lines = main.lines + translations)
                 }
         )
     }
