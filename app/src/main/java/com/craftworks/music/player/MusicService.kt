@@ -311,12 +311,14 @@ class ChoraMediaLibraryService : MediaLibraryService() {
             }
         )
 
-        val audioOffload = runBlocking { playbackSettingsManager.audioOffloadEnabled.first() }
+        // The audio offload preference is applied asynchronously by the observer started
+        // further below (see updateAudioOffload). Reading it here with runBlocking would
+        // block the main thread while the service is created and trips an ANR.
         // Custom renderers factory that injects the preamp + equalizer processors into the
         // audio sink. Array order = processing order: preamp FIRST, then the EQ cascade.
         // The sink never sets an offload mode (DefaultAudioSink defaults to DISABLED), so an
-        // enabled offload preference above cannot bypass the DSP chain: the track selector
-        // never picks an offload path and the EQ applies to every track.
+        // enabled offload preference cannot bypass the DSP chain: the track selector never
+        // picks an offload path and the EQ applies to every track.
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: Context,
@@ -346,20 +348,6 @@ class ChoraMediaLibraryService : MediaLibraryService() {
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .experimentalSetDynamicSchedulingEnabled(false) // Temporary fix for lyrics. refer to https://github.com/androidx/media/issues/3286
             .build()
-
-        val audioOffloadPreferences =
-            TrackSelectionParameters.AudioOffloadPreferences.Builder()
-                .setAudioOffloadMode(
-                    if (audioOffload)
-                        TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
-                    else
-                        TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
-                ).build()
-        player.trackSelectionParameters =
-            player.trackSelectionParameters
-                .buildUpon()
-                .setAudioOffloadPreferences(audioOffloadPreferences)
-                .build()
 
         player.repeatMode = Player.REPEAT_MODE_OFF
         player.shuffleModeEnabled = false
