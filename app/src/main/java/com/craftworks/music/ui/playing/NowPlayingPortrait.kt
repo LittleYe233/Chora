@@ -56,9 +56,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
@@ -127,7 +130,7 @@ fun NowPlayingPortrait(
     val lyrics by LyricsState.lyrics.collectAsStateWithLifecycle()
     val loadingLyrics by LyricsState.loading.collectAsStateWithLifecycle()
 
-    val isLyricsActive = lyricsOpen && (lyrics.isNotEmpty() || loadingLyrics)
+    val isLyricsActive = lyricsOpen && (lyrics != null || loadingLyrics)
     val isRadio = metadata?.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION
 
     Column(
@@ -188,7 +191,7 @@ fun NowPlayingPortrait(
                     if (showLyrics) {
                         Column(
                             Modifier
-                                .padding(horizontal = 12.dp),
+                                .padding(horizontal = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
@@ -342,6 +345,12 @@ fun NowPlayingPortrait(
                                                 withLink(
                                                     LinkAnnotation.Clickable(
                                                         tag = "ARTIST",
+                                                        styles = TextLinkStyles(
+                                                            style = SpanStyle(
+                                                                color = iconTextColor.copy(alpha = 0.7f),
+                                                                textDecoration = TextDecoration.None
+                                                            )
+                                                        ),
                                                         linkInteractionListener = {
                                                             onArtistNav(artist)
                                                         }

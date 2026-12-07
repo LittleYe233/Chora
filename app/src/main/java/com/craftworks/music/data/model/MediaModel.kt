@@ -292,6 +292,7 @@ abstract class MediaModel
         val lyrics: String? = null,
         val mbzRecordingId: String? = null,
         val mbzTrackId: String? = null,
+        val isrc: List<String>? = null,
         val name: String,
         val participants: Map<String, List<Artist>>? = null,
         val path: String? = null,
@@ -337,7 +338,9 @@ abstract class MediaModel
                     .setGenre(this.genres.joinToString { it.name })
                     .apply {
                         if (this@Song.userRating != null)
-                            setUserRating(StarRating(5, this@Song.userRating.toFloat()))
+                            setUserRating(StarRating(5,
+                                this@Song.userRating.toFloat().coerceIn(0f..5f)
+                            ))
                         else
                             setUserRating(StarRating(5))
                     }
@@ -350,6 +353,7 @@ abstract class MediaModel
                             putString("imageId", this@Song.imageId)
                             putString("format", this@Song.format)
                             putLong("bitrate", this@Song.bitRate?.toLong() ?: 0)
+                            if (this@Song.isrc != null) putString("isrc", this@Song.isrc.joinToString(","))
                             putParcelableArrayList("artists", ArrayList(this@Song.artists))
                             putBoolean("userFavorite", this@Song.userFavorite ?: false)
                             putBoolean(METADATA_KEY_IS_EXPLICIT, this@Song.explicit == true)

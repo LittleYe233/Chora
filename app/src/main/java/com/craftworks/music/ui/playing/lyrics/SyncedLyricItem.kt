@@ -1,6 +1,7 @@
 package com.craftworks.music.ui.playing.lyrics
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,18 +23,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.craftworks.music.data.model.Lyric
+import com.craftworks.music.data.model.LyricsLine
+import com.craftworks.music.data.model.LyricsRole
 import com.craftworks.music.ui.playing.NowPlayingAlignment
 import com.craftworks.music.ui.playing.calculateLyricBlur
 
 @Composable
 fun SyncedLyricItem(
-    lyric: Lyric,
+    lyric: LyricsLine,
     index: Int,
     currentLyricIndex: Int,
     useBlur: Boolean,
@@ -60,10 +63,10 @@ fun SyncedLyricItem(
     val scale by animateFloatAsState(
         targetValue = if (currentLyricIndex == index) 1f else 0.9f,
         label = "Lyric Scale Animation",
-        animationSpec = tween(lyricsAnimationSpeed, 0, FastOutSlowInEasing)
+        animationSpec = tween(lyricsAnimationSpeed, 0, CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f))
     )
 
-    if (lyric.text[0].isEmpty()) {
+    if (lyric.lines[0].text.isEmpty()) {
         AnimatedContent(
             targetState = currentLyricIndex == index
         ) {
@@ -94,6 +97,11 @@ fun SyncedLyricItem(
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
+                    transformOrigin = when (lyricsAlignment) {
+                        NowPlayingAlignment.LEFT -> TransformOrigin(0f, 0.5f)
+                        NowPlayingAlignment.CENTER -> TransformOrigin(0.5f, 0.5f)
+                        NowPlayingAlignment.RIGHT -> TransformOrigin(1f, 0.5f)
+                    }
                 }
                 .blur(lyricBlur)
                 .clickable {
@@ -101,22 +109,15 @@ fun SyncedLyricItem(
                 },
             verticalArrangement = Arrangement.SpaceEvenly
         ) {
-//            Text(
-//                text = lyric.content,
-//                style = MaterialTheme.typography.titleLarge,
-//                //fontWeight = FontWeight.Bold,
-//                color = color.copy(lyricAlpha),
-//                modifier = Modifier.fillMaxWidth(),
-//                textAlign = TextAlign.Center,
-//                //lineHeight = 32.sp
-//            )
-            lyric.text.forEachIndexed { i, line ->
+            lyric.lines.forEach{ line ->
+                val isMain = line.role == LyricsRole.MAIN
+
                 Text(
-                    text = line,
-                    style = if (i == 0) MaterialTheme.typography.titleLarge
-                    else MaterialTheme.typography.bodyMedium,
+                    text = line.text,
+                    style = if (isMain || !lyric.lines.any { it.role == LyricsRole.MAIN }) MaterialTheme.typography.headlineMediumEmphasized
+                    else MaterialTheme.typography.titleLargeEmphasized,
                     fontWeight = FontWeight.SemiBold,
-                    color = color.copy(alpha = if (i == 0) lyricAlpha else lyricAlpha * 0.65f),
+                    color = color.copy(alpha = if (isMain) lyricAlpha else lyricAlpha * 0.65f),
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = when (lyricsAlignment) {
                         NowPlayingAlignment.LEFT -> TextAlign.Start
