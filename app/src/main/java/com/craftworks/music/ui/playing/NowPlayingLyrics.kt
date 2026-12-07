@@ -4,10 +4,12 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,25 +42,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import com.craftworks.music.R
+import com.craftworks.music.data.model.LyricSource
 import com.craftworks.music.data.model.LyricsAgentType
-import com.craftworks.music.data.model.LyricsLine
+import com.craftworks.music.data.providers.media.local.LocalMediaProvider
 import com.craftworks.music.data.repository.LyricsState
+import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
+import com.craftworks.music.managers.settings.MediaProviderSettingsManager
 import com.craftworks.music.ui.playing.lyrics.SyncedLyricItem
 import com.craftworks.music.ui.playing.lyrics.WordSyncedLyricItem
 import com.gigamole.composefadingedges.FadingEdgesGravity
 import com.gigamole.composefadingedges.content.FadingEdgesContentType
 import com.gigamole.composefadingedges.content.scrollconfig.FadingEdgesScrollConfig
 import com.gigamole.composefadingedges.verticalFadingEdges
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -127,70 +134,94 @@ fun LyricsView(
         }
     }
 
+    val timestamps = remember (lyrics) {
+        lyrics.lines.asSequence()
+            .flatMap { lyric ->
+                val timestamps = mutableListOf(lyric.startMs)
+                lyric.endMs?.let { timestamps.add(it) }
+                lyric.lines.forEach { line ->
+                    line.words?.forEach { word ->
+                        timestamps.add(word.startMs)
+                        //word.endMs?.let { timestamps.add(it) }
+                    }
+                }
+                timestamps
+            }
+            .distinct()
+            .sorted()
+            .toList()
+    }
+
     // Update current position only each lyrics change.
     LaunchedEffect(mediaController, lyrics) {
-        var lyricsTrackingJon: Job = Job()
-        var scrollTrackingJob: Job = Job()
-        val scope = CoroutineScope(Dispatchers.Main)
+        if (mediaController == null)
+            return@LaunchedEffect
 
-        if (mediaController?.isPlaying == true) {
-            lyricsTrackingJon = scope.launch {
+        var lyricsTrackingJob: Job? = null
+        var scrollTrackingJob: Job? = null
+
+        if (mediaController.isPlaying) {
+            lyricsTrackingJob = launch {
                 var position = mediaController.currentPosition.toInt()
                 currentPositionLyrics = position
 
                 while (isActive) {
                     position = mediaController.currentPosition.toInt()
                     currentPositionLyrics = position
-                    delay(getNextUpdateDelay(position, lyrics.lines).milliseconds)
+                    delay(getNextUpdateDelay(position, timestamps).milliseconds)
                 }
             }
 
-            scrollTrackingJob = scope.launch {
+            scrollTrackingJob = launch {
                 var position = mediaController.currentPosition.toInt() + lyricsAnimationSpeed
                 currentPositionScroll = position
 
                 while (isActive) {
                     position = mediaController.currentPosition.toInt() + lyricsAnimationSpeed
                     currentPositionScroll = position
-                    delay(getNextUpdateDelay(position, lyrics.lines).milliseconds)
+                    delay(getNextUpdateDelay(position, timestamps).milliseconds)
                 }
             }
         }
 
-        mediaController?.addListener(object : Player.Listener {
+        val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 super.onIsPlayingChanged(isPlaying)
                 if (isPlaying) {
-                    if (lyricsTrackingJon.isActive) return
-                    if (scrollTrackingJob.isActive) return
+                    if (lyricsTrackingJob?.isActive == true) return
+                    if (scrollTrackingJob?.isActive == true) return
 
-                    lyricsTrackingJon = scope.launch {
+                    lyricsTrackingJob = launch {
                         var position = mediaController.currentPosition.toInt()
                         currentPositionLyrics = position
 
                         while (isActive) {
                             position = mediaController.currentPosition.toInt()
                             currentPositionLyrics = position
-                            delay(getNextUpdateDelay(position, lyrics.lines).milliseconds)
+                            delay(getNextUpdateDelay(position, timestamps).milliseconds)
                         }
                     }
 
-                    scrollTrackingJob = scope.launch {
+                    scrollTrackingJob = launch {
                         var position = mediaController.currentPosition.toInt() + lyricsAnimationSpeed / 2
                         currentPositionScroll = position
 
                         while (isActive) {
                             position = mediaController.currentPosition.toInt() + lyricsAnimationSpeed / 2
                             currentPositionScroll = position
-                            delay(getNextUpdateDelay(position, lyrics.lines).milliseconds)
+                            delay(getNextUpdateDelay(position, timestamps).milliseconds)
                         }
                     }
                 } else {
-                    lyricsTrackingJon.cancel()
-                    scrollTrackingJob.cancel()
+                    lyricsTrackingJob?.cancel()
+                    scrollTrackingJob?.cancel()
                 }
             }
-        })
+        }
+
+        mediaController.addListener(listener)
+        try { awaitCancellation() }
+        finally { mediaController.removeListener(listener) }
     }
 
     // Lyrics index update
@@ -225,7 +256,8 @@ fun LyricsView(
                     if (targetItemAfter != null) {
                         var finalScrollDelta = targetItemAfter.offset - scrollOffset
 
-                        if (lyrics.lines[(targetIndex - 1).coerceAtLeast(0)].lines[0].text == "")
+                        if (lyrics.lines[(targetIndex - 1).coerceAtLeast(0)].lines.isEmpty() ||
+                            lyrics.lines[(targetIndex - 1).coerceAtLeast(0)].lines[0].text == "")
                             finalScrollDelta -= interludeHeight
 
                         state.animateScrollBy(
@@ -370,7 +402,7 @@ fun LyricsView(
                     if (lyrics.lines.size > 1) {
                         itemsIndexed(
                             lyrics.lines,
-                            key = { index, lyric -> "${index}:${lyric.lines[0].text}" }
+                            key = { index, lyric -> "${index}:${lyric.startMs}" }
                         ) { index, lyric ->
                             val alignment = agentAlignment[lyric.agentId] ?: lyricsAlignment
 
@@ -412,6 +444,54 @@ fun LyricsView(
                                 )
                             }
                         }
+                        item {
+                            val provider by MediaProviderManager.currentProvider.collectAsStateWithLifecycle()
+                            val url = when (lyrics.source) {
+                                LyricSource.MEDIA_PROVIDER -> {
+                                    stringResource(provider?.providerName ?: androidx.media3.session.R.string.error_message_bad_value)
+                                }
+                                LyricSource.LRCLIB -> MediaProviderSettingsManager(LocalContext.current).lrcLibEndpointFlow.collectAsStateWithLifecycle("https://lrclib.net").value
+                                LyricSource.LRCRED -> "https://lrc.red"
+                                LyricSource.UNISON -> lyrics.credit?.songUrl ?: "https://unison.betterlyrics.org"
+                                LyricSource.NETEASE -> "https://music.163.com"
+                            }
+
+                            val uriHandler = LocalUriHandler.current
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.now_playing_lyrics_credit,
+                                        lyrics.source.displayName
+                                    ),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = color.copy(0.5f),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.clickable(
+                                        enabled = !(lyrics.source == LyricSource.MEDIA_PROVIDER && provider is LocalMediaProvider),
+                                        onClick = { uriHandler.openUri(url) }
+                                    )
+                                )
+                                if (lyrics.credit != null) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.now_playing_lyrics_uploader_credit,
+                                            lyrics.credit.curatorName
+                                        ),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = color.copy(0.5f),
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.clickable{ uriHandler.openUri(lyrics.credit.curatorUrl) }
+                                    )
+                                }
+                            }
+                        }
                     } else if (lyrics.lines.isNotEmpty()) {
                         item {
                             Text(
@@ -450,22 +530,10 @@ fun calculateLyricBlur(
     }
 }
 
-private fun getNextUpdateDelay(currentTime: Int, lyrics: List<LyricsLine>): Long {
-    val nextTimestamp = lyrics.asSequence()
-        .flatMap { lyric ->
-            val timestamps = mutableListOf(lyric.startMs)
-            lyric.endMs?.let { timestamps.add(it) }
-            lyric.lines.forEach { line ->
-                line.words?.forEach { word ->
-                    timestamps.add(word.startMs)
-                    word.endMs?.let { timestamps.add(it) }
-                }
-            }
-            timestamps
-        }
-        .filter { it > currentTime }
-        .minOrNull()
+private fun getNextUpdateDelay(currentTime: Int, lyrics: List<Int>): Long {
+    val nextTimestamp = lyrics
+        .firstOrNull { it > currentTime }
         ?: return 1000L
 
-    return (nextTimestamp - currentTime).toLong()
+    return (nextTimestamp - currentTime).toLong().coerceIn(1L, 1000L)
 }

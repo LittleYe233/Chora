@@ -19,10 +19,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.Rating
 import androidx.media3.common.StarRating
 import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
@@ -83,7 +85,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
 import javax.inject.Inject
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 import kotlin.math.pow
 import kotlin.time.Duration.Companion.seconds
 
@@ -232,7 +241,7 @@ class ChoraMediaLibraryService : MediaLibraryService() {
             Log.d("AA", "MediaSession already initialized, not recreating")
     }
 
-    @OptIn(UnstableApi::class)
+    @OptIn(ExperimentalApi::class)
     fun initializePlayer() {
         serviceIOScope.launch {
             appearanceSettingsManager.bottomNavItemsFlow.collect { items ->
@@ -253,8 +262,29 @@ class ChoraMediaLibraryService : MediaLibraryService() {
             }
         }
 
+        val trustAllCerts = arrayOf<TrustManager>(
+            object : X509TrustManager {
+                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+                override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+            }
+        )
+
+        val sslContext = SSLContext.getInstance("SSL").apply {
+            init(null, trustAllCerts, SecureRandom())
+        }
+
+        val okHttpDataSourceFactory = OkHttpDataSource.Factory(
+            OkHttpClient.Builder()
+                .sslSocketFactory(sslContext.socketFactory, trustAllCerts[0] as X509TrustManager)
+                .hostnameVerifier(HostnameVerifier { _, _ -> true })
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .build()
+        )
+
         val resolvingDataSourceFactory = ResolvingDataSource.Factory(
-            DefaultDataSource.Factory(this),
+            DefaultDataSource.Factory(this@ChoraMediaLibraryService, okHttpDataSourceFactory),
             object : ResolvingDataSource.Resolver {
                 override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
                     val uri = dataSpec.uri
@@ -273,7 +303,6 @@ class ChoraMediaLibraryService : MediaLibraryService() {
                     val bitrate = runBlocking { transcodeManager.currentBitrateFlow.first() }
                     if (bitrate != "No Transcoding") {
                         val format = runBlocking { transcodeManager.currentFormatFlow.first() }
-
                         actualStreamUrl = provider.getStreamUrl(songId, true, bitrate.toInt(), format)
                     }
 
@@ -282,27 +311,13 @@ class ChoraMediaLibraryService : MediaLibraryService() {
             }
         )
 
-        val audioOffloadPreferences =
-            TrackSelectionParameters.AudioOffloadPreferences.Builder()
-                .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
-                .build()
-        // Upstream enables the offload preference, but the equalizer sink below
-        // never sets an offload mode (DefaultAudioSink defaults to DISABLED), so the
-        // track selector cannot pick an offload path and the DSP chain always runs.
+        val audioOffload = runBlocking { playbackSettingsManager.audioOffloadEnabled.first() }
         // Custom renderers factory that injects the preamp + equalizer processors into the
         // audio sink. Array order = processing order: preamp FIRST, then the EQ cascade.
+        // The sink never sets an offload mode (DefaultAudioSink defaults to DISABLED), so an
+        // enabled offload preference above cannot bypass the DSP chain: the track selector
+        // never picks an offload path and the EQ applies to every track.
         val renderersFactory = object : DefaultRenderersFactory(this) {
-            /**
-             * Builds the audio sink with the DSP chain: [PreampAudioProcessor] then
-             * [EqualizerAudioProcessor] (array order = processing order).
-             *
-             * Note: Media3 1.10.1 removed the old 4-arg hook with the `enableOffload`
-             * parameter; there is no builder-level offload toggle anymore. Offload playback
-             * bypasses audio processors entirely, so offload is intentionally forced off:
-             * the default RendererConfiguration keeps offloadModePreferred at
-             * OFFLOAD_MODE_DISABLED and the sink itself also defaults to OFFLOAD_MODE_DISABLED.
-             * This guarantees the EQ/preamp chain always applies to every track.
-             */
             override fun buildAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
@@ -329,9 +344,17 @@ class ChoraMediaLibraryService : MediaLibraryService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
+            .experimentalSetDynamicSchedulingEnabled(false) // Temporary fix for lyrics. refer to https://github.com/androidx/media/issues/3286
             .build()
 
-        // todo: make it a setting
+        val audioOffloadPreferences =
+            TrackSelectionParameters.AudioOffloadPreferences.Builder()
+                .setAudioOffloadMode(
+                    if (audioOffload)
+                        TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+                    else
+                        TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+                ).build()
         player.trackSelectionParameters =
             player.trackSelectionParameters
                 .buildUpon()
@@ -383,6 +406,17 @@ class ChoraMediaLibraryService : MediaLibraryService() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
+
+//            override fun onPositionDiscontinuity(
+//                oldPosition: Player.PositionInfo,
+//                newPosition: Player.PositionInfo,
+//                reason: Int
+//            ) {
+//                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+//                    seekPosMs = newPosition.positionMs
+//                }
+//                super.onPositionDiscontinuity(oldPosition, newPosition, reason)
+//            }
         })
 
         val mainActivityIntent = Intent(this, MainActivity::class.java).apply {
@@ -426,15 +460,26 @@ class ChoraMediaLibraryService : MediaLibraryService() {
         }
 
         serviceMainScope.launch {
-            transcodeManager.transcodingConfigChangesFlow
-                .distinctUntilChanged()
-                .collect {
-                    if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING) {
-                        if (player.currentTimeline.isEmpty.not()) {
-                            updateTranscodingDuringPlayback()
+            launch {
+                transcodeManager.transcodingConfigChangesFlow
+                    .distinctUntilChanged()
+                    .collect {
+                        if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING) {
+                            if (player.currentTimeline.isEmpty.not()) {
+                                updateTranscodingDuringPlayback()
+                            }
                         }
                     }
-                }
+            }
+
+            launch {
+                playbackSettingsManager.audioOffloadEnabled
+                    .distinctUntilChanged()
+                    .collect { enabled ->
+                        updateAudioOffload(enabled)
+                        Log.d("PLAYER", "Audio offload updated to: $enabled")
+                    }
+            }
         }
 
         // Push EQ/preamp settings into the already-built processor singletons. These are
@@ -515,7 +560,8 @@ class ChoraMediaLibraryService : MediaLibraryService() {
                 }
 
                 // Not found in the current folder
-                val cachedItem = aPlaylistScreenItems.find { it.mediaId == requestedId }
+                val cachedItem = aHomeScreenItems.find { it.mediaId == requestedId }
+                    ?: aPlaylistScreenItems.find { it.mediaId == requestedId }
                     ?: aRadioScreenItems.find { it.mediaId == requestedId }
                     ?: aAlbumScreenItems.find { it.mediaId == requestedId }
                     ?: aArtistsScreenItems.find { it.mediaId == requestedId }
@@ -770,6 +816,22 @@ class ChoraMediaLibraryService : MediaLibraryService() {
         }
     }
 
+    private fun updateAudioOffload(enabled: Boolean) {
+        val audioOffloadPreferences = TrackSelectionParameters.AudioOffloadPreferences.Builder()
+            .setAudioOffloadMode(
+                if (enabled)
+                    TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+                else
+                    TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+            )
+            .build()
+
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setAudioOffloadPreferences(audioOffloadPreferences)
+            .build()
+    }
+
     override fun onDestroy() {
         saveState()
         session?.release()
@@ -801,26 +863,37 @@ class ChoraMediaLibraryService : MediaLibraryService() {
         println("GETTING ANDROID AUTO SCREEN ITEMS")
         runBlocking {
             if (aHomeScreenItems.isEmpty()) {
-                val recentlyPlayedAlbums = async { albumRepository.getAlbums(MediaQuery.AlbumListQuery(sortBy = AlbumListSort.RECENTLY_PLAYED, sortOrder = SortOrder.DESC, limit = 6, startIndex = 0)) }.await()
-                val mostPlayedAlbums = async { albumRepository.getAlbums(MediaQuery.AlbumListQuery(sortBy = AlbumListSort.PLAY_COUNT, sortOrder = SortOrder.DESC, limit = 6, startIndex = 0)) }.await()
+                val randomSongs = async {
+                    songRepository.getSongs(MediaQuery.SongListQuery(sortBy = SongListSort.RANDOM, sortOrder = SortOrder.ASC, startIndex = 0, limit = 6))
+                }.await()
+                val newSongs = async {
+                    songRepository.getSongs(MediaQuery.SongListQuery(sortBy = SongListSort.RECENTLY_ADDED, sortOrder = SortOrder.DESC, startIndex = 0, limit = 6))
+                }.await()
 
-                recentlyPlayedAlbums.forEach { album ->
+                randomSongs.forEach { song ->
                     aHomeScreenItems.add(
-                        album.apply {
+                        song.apply {
                             this.mediaMetadata.extras?.putString(
                                 MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE,
-                                this@ChoraMediaLibraryService.getString(R.string.home_recently_played)
+                                this@ChoraMediaLibraryService.getString(R.string.home_explore_library)
+                            )
+                            this.mediaMetadata.extras?.putInt(
+                                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
+                                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
                             )
                         }
                     )
                 }
-
-                mostPlayedAlbums.forEach { album ->
+                newSongs.forEach { song ->
                     aHomeScreenItems.add(
-                        album.apply {
+                        song.apply {
                             this.mediaMetadata.extras?.putString(
                                 MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE,
-                                this@ChoraMediaLibraryService.getString(R.string.home_most_played)
+                                this@ChoraMediaLibraryService.getString(R.string.home_recently_added)
+                            )
+                            this.mediaMetadata.extras?.putInt(
+                                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
+                                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
                             )
                         }
                     )

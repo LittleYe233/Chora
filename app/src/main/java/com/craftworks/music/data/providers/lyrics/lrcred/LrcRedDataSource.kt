@@ -1,8 +1,8 @@
-package com.craftworks.music.data.providers.lyrics.binimum
+package com.craftworks.music.data.providers.lyrics.lrcred
 
 import android.content.Context
 import androidx.media3.common.MediaMetadata
-import com.craftworks.music.data.model.BiniLyricsResponse
+import com.craftworks.music.data.model.LrcRedSearchResponse
 import com.craftworks.music.data.model.LyricSource
 import com.craftworks.music.data.model.Lyrics
 import com.craftworks.music.utils.parseTtml
@@ -25,7 +25,6 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
-import io.ktor.utils.io.InternalAPI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -34,10 +33,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class BiniLyricsDataSource @Inject constructor(
+class LrcRedDataSource @Inject constructor(
     @ApplicationContext context: Context
 ) {
-    @OptIn(InternalAPI::class)
     private val client = HttpClient(OkHttp) {
         install(ContentNegotiation) {
             json(Json {
@@ -65,36 +63,60 @@ class BiniLyricsDataSource @Inject constructor(
         metadata: MediaMetadata?,
         ignoreCachedResponse: Boolean = false
     ): Lyrics? = withContext(Dispatchers.IO) {
-        val isrc = metadata?.extras?.getString("isrc")?.split(",")
+        val isrc = metadata?.extras?.getString("isrc")?.split(",")?.firstOrNull()
         val artist = metadata?.extras?.getString("lyricsArtist") ?: metadata?.artist.toString()
         val title = metadata?.title
         val album = metadata?.albumTitle
         val duration = metadata?.durationMs?.div(1000)
 
         try {
-            val response = client.get("https://lyrics-api.binimum.org/") {
-                if (isrc != null) {
-                    parameter("isrc", isrc.first())
-                }
-                else {
-                    parameter("artist", artist)
-                    parameter("track", title)
-                    parameter("album", album)
-                    parameter("duration", duration)
-                }
+            if (!isrc.isNullOrEmpty()) {
+                val response = client.get("https://lrc.red/s/$isrc.ttml") {
+                    header(
+                        HttpHeaders.UserAgent,
+                        "Chora - Navidrome Client (https://github.com/CraftWorksMC/Chora)"
+                    )
 
-                header(HttpHeaders.UserAgent, "Chora - Navidrome Client (https://github.com/CraftWorksMC/Chora)")
+                    if (ignoreCachedResponse)
+                        header(HttpHeaders.CacheControl, "no-cache")
+                    else
+                        header(HttpHeaders.CacheControl, "max-stale=2592000")
+                }.bodyAsText()
+                val ttml = parseTtml(response, LyricSource.LRCRED)
+                return@withContext ttml
+            } else {
+                val response = client.get("https://lrc.red/search.json") {
+                    val searchQuery = "$title $artist"
 
-                if (ignoreCachedResponse)
-                    header(HttpHeaders.CacheControl, "no-cache")
-                else
-                    header(HttpHeaders.CacheControl, "max-stale=2592000")
+                    parameter("q", searchQuery)
+
+                    header(
+                        HttpHeaders.UserAgent,
+                        "Chora - Navidrome Client (https://github.com/CraftWorksMC/Chora)"
+                    )
+
+                    if (ignoreCachedResponse)
+                        header(HttpHeaders.CacheControl, "no-cache")
+                    else
+                        header(HttpHeaders.CacheControl, "max-stale=2592000")
+                }.body<LrcRedSearchResponse>()
+
+                val isrc = response.hits[0].isrc
+
+                val ttml = client.get("https://lrc.red/s/${isrc}.ttml") {
+                    header(
+                        HttpHeaders.UserAgent,
+                        "Chora - Navidrome Client (https://github.com/CraftWorksMC/Chora)"
+                    )
+
+                    if (ignoreCachedResponse)
+                        header(HttpHeaders.CacheControl, "no-cache")
+                    else
+                        header(HttpHeaders.CacheControl, "max-stale=2592000")
+                }.bodyAsText()
+
+                return@withContext parseTtml(ttml, LyricSource.LRCRED)
             }
-
-            val lyricsUrl = response.body<BiniLyricsResponse>().results.first().lyricsUrl
-
-            val ttml = parseTtml(client.get(lyricsUrl).bodyAsText(), LyricSource.BINI_LYRICS)
-            return@withContext ttml
         } catch (e: ClientRequestException) {
             if (e.response.status == HttpStatusCode.NotFound) {
                 return@withContext null

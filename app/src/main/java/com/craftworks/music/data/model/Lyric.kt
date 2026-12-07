@@ -20,14 +20,14 @@ enum class SyncType {
 }
 
 enum class LyricSource{
-    MEDIA_PROVIDER, LRCLIB, BINI_LYRICS, UNISON, NETEASE;
+    MEDIA_PROVIDER, LRCLIB, LRCRED, UNISON, NETEASE;
 
     val displayName: String
         @Composable
         get() = when (this) {
             MEDIA_PROVIDER -> stringResource(R.string.settings_media_providers)
             LRCLIB -> "LRCLIB"
-            BINI_LYRICS -> "BiniLyrics"
+            LRCRED -> "Lrc.Red"
             UNISON -> "Unison"
             NETEASE -> "NetEase"
         }
@@ -36,7 +36,7 @@ enum class LyricSource{
         get() = when (this) {
             MEDIA_PROVIDER -> R.drawable.s_m_media_providers
             LRCLIB -> R.drawable.lrclib_logo
-            BINI_LYRICS -> R.drawable.binilyrics_logo
+            LRCRED -> R.drawable.lrcred_logo
             UNISON -> R.drawable.unison_logo
             NETEASE -> R.drawable.netease_cloud_music
         }
@@ -53,6 +53,7 @@ data class LyricsProvider(
 data class Lyrics(
     val syncType: SyncType,
     val source: LyricSource,
+    val credit: LyricSourceCredit? = null,
     val lines: List<LyricsLine>,
     val agents: List<LyricsAgent> = emptyList()
 )
@@ -86,6 +87,13 @@ data class LyricsAgent(
     val type: LyricsAgentType = LyricsAgentType.PERSON,
     val name: String? = null
 )
+@Stable
+data class LyricSourceCredit(
+    val songUrl: String,
+    val curatorUrl: String,
+    val curatorName: String,
+    val curatorAvatar: String? = null
+)
 
 // LRCLIB Lyrics
 @Serializable
@@ -109,15 +117,20 @@ data class NeteaseLrc(
     val lyric: String? = null
 )
 
-// Binimum Lyrics
+// LrcRed Lyrics
 @Serializable
-data class BiniLyricsResponse(
-    val results: List<BiniLyricsResult>
+data class LrcRedSearchResponse(
+    val hits: List<LrcRedResult>
 )
 @Serializable
-data class BiniLyricsResult(
-    val timing_type: String,
-    val lyricsUrl: String
+data class LrcRedResult(
+    val isrc: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val year: Int,
+    val duration: Double,
+    val cover: String,
 )
 
 // Unison Lyrics
@@ -135,8 +148,18 @@ data class UnisonSearchResponse(
 @Serializable
 data class UnisonLyricsData(
     val id: Int,
+    val videoId: String,
     val lyrics: String? = null,
-    val format: String
+    val format: String,
+    val submitter: UnisonSubmitter,
+    val matchScore: Double? = null,
+)
+
+@Serializable
+data class UnisonSubmitter(
+    val keyId: String,
+    val displayName: String,
+    val avatarUrl: String? = null
 )
 
 fun LrcLibLyrics.toLyrics(): Lyrics? {

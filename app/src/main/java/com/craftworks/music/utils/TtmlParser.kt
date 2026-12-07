@@ -15,6 +15,7 @@ import com.gitlab.mvysny.konsumexml.allChildrenAutoIgnore
 import com.gitlab.mvysny.konsumexml.konsumeXml
 
 private const val iTunesNs = "http://music.apple.com/lyric-ttml-internal"
+private const val lrcNs = "http://lrc.red/lyric-ttml-internal"
 private const val xmlNs = "http://www.w3.org/XML/1998/namespace"
 private const val ttmNs = "http://www.w3.org/ns/ttml#metadata"
 
@@ -29,7 +30,8 @@ fun parseTtml(ttml: String, source: LyricSource): Lyrics {
         val lines = mutableListOf<LyricsLine>()
         val agents = mutableListOf<LyricsAgent>()
         k.child("tt") {
-            syncType = when (attributes.getValueOrNull("timing", iTunesNs)) {
+            syncType = when (attributes.getValueOrNull("timing", iTunesNs) ?:
+            attributes.getValueOrNull("timing", lrcNs)) {
                 "Word" -> SyncType.WORD
                 "Line" -> SyncType.LINE
                 else -> SyncType.NONE
@@ -57,10 +59,24 @@ fun parseTtml(ttml: String, source: LyricSource): Lyrics {
             }
         }
         println("lyrics agents: $agents")
+
+        for (i in 0 until lines.size - 1) {
+            val current = lines[i]
+
+            val currentEnd = current.endMs ?: continue
+            val next = lines[i + 1]
+
+            if (next.startMs - currentEnd > 3000) {
+                lines.add(i+1,LyricsLine(startMs = currentEnd, endMs = next.startMs, lines = emptyList()))
+            }
+        }
+
+        val newLines = addInterludeLines(lines, 3000)
+
         Lyrics(
             syncType = syncType,
             source = source,
-            lines = lines,
+            lines = newLines.toList(),
             agents = agents
         )
     }
@@ -142,4 +158,24 @@ private fun parseWords(
             }
         }
     }
+}
+
+fun addInterludeLines(
+    lyrics: List<LyricsLine>,
+    maxGapMs: Int = 3000
+): Sequence<LyricsLine> = sequence {
+    if (lyrics.isEmpty()) return@sequence
+
+    for (i in 0 until lyrics.size - 1) {
+        val current = lyrics[i]
+        yield(current)
+
+        val currentEnd = current.endMs ?: current.startMs
+        val next = lyrics[i + 1]
+
+        if (next.startMs - currentEnd > maxGapMs) {
+            yield(LyricsLine(startMs = currentEnd, endMs = next.startMs, lines = emptyList()))
+        }
+    }
+    yield(lyrics.last())
 }

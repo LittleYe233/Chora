@@ -54,7 +54,7 @@ android {
 
     defaultConfig {
         applicationId = "com.craftworks.music"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 37
         versionCode = if (isReleaseTask) {
             // x.y.z -> xyz000 + patch
@@ -116,6 +116,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
@@ -136,6 +137,7 @@ dependencies {
     implementation(libs.org.snakeyaml)
 
     implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     implementation(libs.androidx.preference.ktx)
     implementation(libs.androidx.palette.ktx)
     implementation(libs.androidx.media3.exoplayer)
