@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.craftworks.music.R
-import com.craftworks.music.data.model.Screen
 import com.craftworks.music.managers.settings.DEFAULT_PRESET_ID
 import com.craftworks.music.managers.settings.PlaybackSettingsManager
 import com.craftworks.music.ui.elements.dialogs.EqualizerPresetDialog
@@ -67,19 +66,17 @@ fun S_EqualizerScreen(navHostController: NavHostController = rememberNavControll
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(R.string.Settings_Header_Equalizer)) },
-                actions = {
+                navigationIcon = {
                     IconButton(
                         onClick = {
-                            navHostController.navigate(Screen.S_Playback) {
-                                launchSingleTop = true
-                            }
+                            navHostController.popBackStack()
                         },
                         modifier = Modifier.size(56.dp, 70.dp),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             tint = MaterialTheme.colorScheme.onBackground,
-                            contentDescription = "Previous Song",
+                            contentDescription = stringResource(R.string.Settings_Header_Equalizer),
                             modifier = Modifier
                                 .size(24.dp)
                         )
