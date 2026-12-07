@@ -1,5 +1,6 @@
 package com.craftworks.music.data.model
 
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
@@ -14,9 +15,8 @@ import com.craftworks.music.managers.MediaProviderManager
 import kotlinx.parcelize.Parcelize
 import kotlinx.serialization.Serializable
 import kotlin.uuid.ExperimentalUuidApi
-import kotlin.uuid.Uuid
 
-abstract class MediaModel()
+abstract class MediaModel
 {
     abstract val providerId: String
     abstract val providerType: ProviderType
@@ -64,23 +64,10 @@ abstract class MediaModel()
         val userRating: Int? = null,
         val version: String? = null
     ) : MediaModel() {
-        companion object {
-            fun fromMediaItem(mi: MediaItem): MediaModel.Album {
-                return MediaModel.Album(
-                    id = mi.mediaMetadata.id?:"",
-                    providerId = mi.mediaMetadata.providerId?:"",
-                    providerType = mi.mediaMetadata.providerType ?: throw Exception("Missing Provider Type"),
-                    name = mi.mediaMetadata.title.toString(),
-                    imageUrl = mi.mediaMetadata.artworkUri.toString(),
-                    imageId = mi.mediaMetadata.extras?.getString("imageId")
-                    // TODO : Complete that
-                )
-            }
-        }
-        fun toMediaItem(): androidx.media3.common.MediaItem {
+        fun toMediaItem(): MediaItem {
             return toMediaItem(getProvider())
         }
-        fun toMediaItem(provider: MediaProvider?): androidx.media3.common.MediaItem {
+        fun toMediaItem(provider: MediaProvider?): MediaItem {
             val mediaMetadata =
                 MediaMetadata.Builder()
                     .setTitle(this.name)
@@ -88,7 +75,7 @@ abstract class MediaModel()
                     .setAlbumTitle(this.name)
                     .setDisplayTitle(this.name)
                     .setAlbumArtist(this.albumArtistName)
-                    .setArtworkUri(this.imageId?.let { provider?.getImageUrl(it, LibraryType.ALBUM)?.toUri() })
+                    .setArtworkUri(this.imageId?.let { provider?.getImageUrl(it, LibraryType.ALBUM, 300)?.toUri() })
                     .setRecordingYear(this.releaseYear)
                     .setDurationMs(this.durationMs.toLong())
                     .setIsBrowsable(true)
@@ -107,7 +94,7 @@ abstract class MediaModel()
                     )
                     .build()
 
-            return androidx.media3.common.MediaItem.Builder()
+            return MediaItem.Builder()
                 .setMediaId(this.id)
                 .setMediaMetadata(mediaMetadata)
                 .build()
@@ -136,17 +123,18 @@ abstract class MediaModel()
         val userFavorite: Boolean? = null,
         val userRating: Int? = null
     ) : MediaModel(), Parcelable {
-        fun toMediaItem(): androidx.media3.common.MediaItem {
+        fun toMediaItem(): MediaItem {
             val mediaMetadata =
                 MediaMetadata.Builder()
                     .setTitle(this.name)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_ARTIST)
-                    .setArtworkUri(this.imageUrl?.toUri()) // TODO("Call provider's getImageUrl")
+                    .setArtworkUri(this.imageUrl?.toUri())
                     .setIsBrowsable(true)
                     .setIsPlayable(false)
                     .build()
 
-            return androidx.media3.common.MediaItem.Builder()
+            return MediaItem.Builder()
+                .setMediaMetadata(mediaMetadata)
                 .setMediaId(this.id)
                 .setUri(this.id)
                 .build()
@@ -193,7 +181,7 @@ abstract class MediaModel()
         val streamUrl: String,
         val uploadedImage: String? = null
     ) : MediaModel() {
-        fun toMediaItem(): androidx.media3.common.MediaItem {
+        fun toMediaItem(): MediaItem {
             val mediaMetadata =
                 MediaMetadata.Builder()
                     .setStation(this.name)
@@ -215,8 +203,9 @@ abstract class MediaModel()
                     )
                     .build()
 
-            return androidx.media3.common.MediaItem.Builder()
+            return MediaItem.Builder()
                 .setMediaId(this.id)
+                .setUri(streamUrl.toUri())
                 .setMediaMetadata(mediaMetadata)
                 .build()
         }
@@ -241,10 +230,10 @@ abstract class MediaModel()
         val sync: Boolean? = null,
         val uploadedImage: String? = null
     ) : MediaModel() {
-        fun toMediaItem(): androidx.media3.common.MediaItem {
+        fun toMediaItem(): MediaItem {
             return toMediaItem(getProvider())
         }
-        fun toMediaItem(provider: MediaProvider?): androidx.media3.common.MediaItem {
+        fun toMediaItem(provider: MediaProvider?): MediaItem {
             val mediaMetadata =
                 MediaMetadata.Builder()
                     .setTitle(this.name)
@@ -264,7 +253,7 @@ abstract class MediaModel()
                     )
                     .build()
 
-            return androidx.media3.common.MediaItem.Builder()
+            return MediaItem.Builder()
                 .setMediaId(this.id)
                 .setMediaMetadata(mediaMetadata)
                 .build()
@@ -321,17 +310,24 @@ abstract class MediaModel()
         val userFavorite: Boolean? = null,
         val userRating: Int? = null
     ) : MediaModel() {
-        fun toMediaItem(): androidx.media3.common.MediaItem {
+        fun toMediaItem(): MediaItem {
             return toMediaItem(getProvider())
         }
-        fun toMediaItem(provider: MediaProvider?): androidx.media3.common.MediaItem {
+        @OptIn(ExperimentalUuidApi::class)
+        fun toMediaItem(provider: MediaProvider?): MediaItem {
+            val mediaUri = Uri.Builder()
+                .scheme("media")
+                .authority(this.providerId)
+                .appendPath(this.id)
+                .build()
+
             val mediaMetadata =
                 MediaMetadata.Builder()
                     .setTitle(this.name)
                     .setArtist(this.artistName)
                     .setAlbumTitle(this.album)
                     .setAlbumArtist(this.albumArtistName)
-                    .setArtworkUri(this.imageId?.let { provider?.getImageUrl(it, LibraryType.SONG)?.toUri() })
+                    .setArtworkUri(this.imageId?.let { provider?.getImageUrl(it, LibraryType.SONG,  600)?.toUri() })
                     .setRecordingYear(this.releaseYear)
                     .setDiscNumber(this.discNumber)
                     .setTrackNumber(this.trackNumber)
@@ -363,9 +359,9 @@ abstract class MediaModel()
                     )
                     .build()
 
-            return androidx.media3.common.MediaItem.Builder()
-                .setMediaId(provider?.getStreamUrl(this.id, false).toString())
-                .setUri(provider?.getStreamUrl(this.id, false)?.toUri())
+            return MediaItem.Builder()
+                .setMediaId(this@Song.id)
+                .setUri(mediaUri)
                 .setMediaMetadata(mediaMetadata)
                 .build()
         }
@@ -374,8 +370,6 @@ abstract class MediaModel()
 
 val MediaMetadata.id: String?
     get() = extras?.getString("id")
-val MediaMetadata.uuid: String?
-    get() = extras?.getString("uuid")
 
 val MediaMetadata.providerId: String?
     get() = extras?.getString("providerId")
@@ -399,13 +393,3 @@ val MediaMetadata.artists: List<MediaModel.Artist>?
 fun MediaMetadata.getProvider(): MediaProvider? {
     return MediaProviderManager.getProvider(extras?.getString("providerId")?:"")
 }
-
-@OptIn(ExperimentalUuidApi::class)
-fun MediaItem.makeUnique(): MediaItem =
-    buildUpon().setMediaMetadata(
-        mediaMetadata.buildUpon().setExtras(
-            (mediaMetadata.extras?.let { Bundle(it) } ?:Bundle()).apply {
-                putString("uuid", Uuid.generateV7().toString())
-            }
-        ).build()
-    ).build()

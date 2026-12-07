@@ -227,7 +227,7 @@ class SongsScreenViewModel @Inject constructor(
                         sortOrder = key.sortOrder,
                         limit = SONG_PAGE_SIZE,
                         startIndex = page * SONG_PAGE_SIZE,
-                        favorite = key.favoritesOnly
+                        favorite = if (key.favoritesOnly) true else null
                     )
                 )
             },
@@ -337,7 +337,7 @@ class SongsScreenViewModel @Inject constructor(
                         sortOrder = key.sortOrder,
                         limit = SONG_PAGE_SIZE,
                         startIndex = 0,
-                        favorite = key.favoritesOnly
+                        favorite = if (key.favoritesOnly) true else null
                     )
                 )
                 if (preloadEnabled) {
@@ -391,7 +391,7 @@ class SongsScreenViewModel @Inject constructor(
                         sortOrder = key.sortOrder,
                         limit = size,
                         startIndex = songOffset,
-                        favorite = key.favoritesOnly
+                        favorite = if (key.favoritesOnly) true else null
                     )
                 )
                 sessionCache.getOrPut(key) { _allSongs.value.toMutableList() }.addAll(more)
@@ -409,7 +409,15 @@ class SongsScreenViewModel @Inject constructor(
         viewModelScope.launch {
             _isLoading.value = true
             coroutineScope {
-                _searchResults.value = songRepository.getSongs(MediaQuery.SongListQuery(sortBy = _sort.value, sortOrder = _sortOrder.value, searchTerm = query, startIndex = 0))
+                _searchResults.value = songRepository.getSongs(
+                    MediaQuery.SongListQuery(
+                        sortBy = _sort.value,
+                        sortOrder = _sortOrder.value,
+                        searchTerm = query,
+                        startIndex = 0,
+                        favorite = if (_showFavoritesOnly.value) true else null
+                    )
+                )
             }
             _isLoading.value = false
         }
@@ -434,7 +442,7 @@ class SongsScreenViewModel @Inject constructor(
     }
     fun downloadSong(song: MediaItem) {
         viewModelScope.launch {
-            songRepository.downloadSong(song, miscSettingsManager.downloadTemplateFlow.first())
+            songRepository.downloadSong(song.mediaMetadata, miscSettingsManager.downloadTemplateFlow.first())
         }
     }
 

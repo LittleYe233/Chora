@@ -335,6 +335,9 @@ open class SubsonicMediaProvider : MediaProvider() {
     }
 
     override suspend fun getAlbumArtistList(query: MediaQuery.AlbumArtistListQuery): List<MediaModel.Artist> {
+        if (query.startIndex > 0)
+            return emptyList()
+
         var artists = (service.getArtists(
             musicFolderId = query.musicFolderId?.map { it.toInt() } ?: data.libraries.filter { it.second }.map { it.first.id.toInt() },
         ).subsonicResponse.artists?.index ?: emptyList())
@@ -638,6 +641,16 @@ open class SubsonicMediaProvider : MediaProvider() {
             ?.newBuilder()
             ?.addPathSegments("rest/stream.view")
             ?.addQueryParameter("id", id)
+
+        if (transcode) {
+            urlBuilder
+                ?.addQueryParameter("maxBitRate", bitrate.toString())
+                ?.addQueryParameter("format", format)
+
+            offset?.let {
+                urlBuilder?.addQueryParameter("timeOffset", it.toString())
+            }
+        }
 
         urlBuilder?.addQueryParameter("u", providerData.username ?: "")
         urlBuilder?.addQueryParameter("t", _token ?: "")
