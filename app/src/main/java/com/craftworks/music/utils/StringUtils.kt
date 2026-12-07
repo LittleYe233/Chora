@@ -1,6 +1,7 @@
 package com.craftworks.music.utils
 
 import java.security.MessageDigest
+import java.util.Locale
 
 object StringUtils {
     fun md5Hash(input: String): String {
@@ -28,5 +29,10 @@ object StringUtils {
             .trim()
             .trimEnd('.', ' ')
             .ifBlank { "_" }
+    }
+
+    fun formatSeconds(seconds: Int): String {
+        if (seconds >= 3600) return String.format(Locale.getDefault(), "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+        return String.format(Locale.getDefault(), "%02d:%02d", seconds / 60, seconds % 60)
     }
 }

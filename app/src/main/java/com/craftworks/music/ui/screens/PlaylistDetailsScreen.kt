@@ -56,19 +56,17 @@ import androidx.navigation.compose.rememberNavController
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.craftworks.music.R
-import com.craftworks.music.data.model.ProviderFeatures
 import com.craftworks.music.data.model.getProvider
 import com.craftworks.music.data.model.id
-import com.craftworks.music.fadingEdge
-import com.craftworks.music.formatSeconds
 import com.craftworks.music.player.SongHelper
 import com.craftworks.music.player.rememberManagedMediaController
-import com.craftworks.music.ui.elements.ActionButton
 import com.craftworks.music.ui.elements.ActionButtonType
 import com.craftworks.music.ui.elements.HorizontalSongCard
 import com.craftworks.music.ui.elements.SongListActionButtons
 import com.craftworks.music.ui.elements.dialogs.dialogFocusable
 import com.craftworks.music.ui.viewmodels.PlaylistScreenViewModel
+import com.craftworks.music.utils.StringUtils
+import com.craftworks.music.utils.fadingEdge
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -93,6 +91,7 @@ fun PlaylistDetails(
     val playlistMetadata =
         viewModel.selectedPlaylist.collectAsStateWithLifecycle().value?.mediaMetadata
     val playlistSongs = viewModel.selectedPlaylistSongs.collectAsStateWithLifecycle().value
+    val actionButtons = viewModel.actionButtons.collectAsStateWithLifecycle(emptyList()).value
     val isLoading = viewModel.isLoading.collectAsStateWithLifecycle().value
 
     val playlistDuration =
@@ -200,7 +199,7 @@ fun PlaylistDetails(
                             )
 
                             Text(
-                                text = formatSeconds((playlistDuration / 1000).toInt()),
+                                text = StringUtils.formatSeconds((playlistDuration / 1000).toInt()),
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
                                 style = MaterialTheme.typography.titleMedium,
                                 textAlign = TextAlign.Left
@@ -214,52 +213,38 @@ fun PlaylistDetails(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)
                             ) {
+
+                                val actions: Map<ActionButtonType, ()->Unit> = mapOf(
+                                    ActionButtonType.SHUFFLE to {
+                                        mediaController?.shuffleModeEnabled = true
+                                        coroutineScope.launch {
+                                            val random = playlistSongs.indices.random()
+                                            SongHelper.play(playlistSongs, random, mediaController)
+                                        }
+                                    },
+                                    ActionButtonType.ADD_TO_QUEUE to {
+                                        coroutineScope.launch {
+                                            SongHelper.enqueue(playlistSongs, mediaController)
+                                        }
+                                    },
+                                    ActionButtonType.PLAY_NEXT to {
+                                        coroutineScope.launch {
+                                            SongHelper.enqueue(playlistSongs, mediaController)
+                                        }
+                                    },
+                                    ActionButtonType.DOWNLOAD to {
+                                        coroutineScope.launch {
+                                            viewModel.downloadPlaylist(
+                                                playlistSongs,
+                                                playlistMetadata?.title.toString()
+                                            )
+                                        }
+                                    },
+                                )
+
                                 SongListActionButtons(
-                                    buttons = listOf(
-                                        ActionButton(
-                                            ActionButtonType.ADD_TO_QUEUE,
-                                            false
-                                        ) {
-                                            coroutineScope.launch {
-                                                SongHelper.enqueue(playlistSongs, mediaController)
-                                            }
-                                        },
-                                        ActionButton(
-                                            ActionButtonType.SHUFFLE,
-                                            false
-                                        ) {
-                                            mediaController?.shuffleModeEnabled = true
-                                            coroutineScope.launch {
-                                                val random = playlistSongs.indices.random()
-                                                SongHelper.play(playlistSongs, random, mediaController)
-                                            }
-                                        },
-                                        ActionButton(
-                                            ActionButtonType.PLAY_NEXT,
-                                            true
-                                        ) {
-                                            coroutineScope.launch {
-                                                SongHelper.enqueue(playlistSongs, mediaController)
-                                            }
-                                        },
-                                        ActionButton(
-                                            ActionButtonType.SEPARATOR,
-                                            true
-                                        ),
-                                        ActionButton(
-                                            ActionButtonType.DOWNLOAD,
-                                            true
-                                        ) {
-                                            coroutineScope.launch {
-                                                viewModel.downloadPlaylist(
-                                                    playlistSongs,
-                                                    playlistMetadata?.title.toString()
-                                                )
-                                            }
-                                        },
-                                    ),
-                                    providerFeatures = playlistMetadata?.getProvider()?.featureFlags
-                                        ?: ProviderFeatures(0L),
+                                    buttons = actionButtons.map { it.apply { this.onClick = actions[this.type]?:{}} },
+                                    providerFeatures = playlistMetadata?.getProvider()?.featureFlags,
                                     playAction = {
                                         coroutineScope.launch {
                                             SongHelper.play(playlistSongs, 0, mediaController)
