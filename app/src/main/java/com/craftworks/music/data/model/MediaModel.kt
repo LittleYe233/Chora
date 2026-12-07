@@ -13,6 +13,8 @@ import com.craftworks.music.data.providers.media.MediaProvider
 import com.craftworks.music.managers.MediaProviderManager
 import kotlinx.parcelize.Parcelize
 import kotlinx.serialization.Serializable
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 abstract class MediaModel()
 {
@@ -97,7 +99,7 @@ abstract class MediaModel()
                         Bundle().apply {
                             putString("id", this@Album.id)
                             putString("providerId", this@Album.providerId)
-                            putInt("providerType", this@Album.providerType.ordinal)
+                            putInt("providerType", this@Album.providerType.id)
                             putBoolean("userFavorite", this@Album.userFavorite == true)
                             putParcelableArrayList("artists", ArrayList(this@Album.artists))
                             putString("imageId", this@Album.imageId)
@@ -206,7 +208,7 @@ abstract class MediaModel()
                         Bundle().apply {
                             putString("id", this@InternetRadioStation.id)
                             putString("providerId", this@InternetRadioStation.providerId)
-                            putInt("providerType", this@InternetRadioStation.providerType.ordinal)
+                            putInt("providerType", this@InternetRadioStation.providerType.id)
                             putString("homepage", this@InternetRadioStation.homepageUrl ?: "")
                             putString("imageId", this@InternetRadioStation.imageId)
                         }
@@ -256,7 +258,7 @@ abstract class MediaModel()
                         Bundle().apply {
                             putString("id", this@Playlist.id)
                             putString("providerId", this@Playlist.providerId)
-                            putInt("providerType", this@Playlist.providerType.ordinal)
+                            putInt("providerType", this@Playlist.providerType.id)
                             putString("imageId", this@Playlist.imageId)
                         }
                     )
@@ -347,7 +349,7 @@ abstract class MediaModel()
                         Bundle().apply {
                             putString("id", this@Song.id)
                             putString("providerId", this@Song.providerId)
-                            putString("providerType", this@Song.providerType.name)
+                            putInt("providerType", this@Song.providerType.id)
                             putString("albumId", this@Song.albumId)
                             putString("imageId", this@Song.imageId)
                             putString("format", this@Song.format)
@@ -372,12 +374,14 @@ abstract class MediaModel()
 
 val MediaMetadata.id: String?
     get() = extras?.getString("id")
+val MediaMetadata.uuid: String?
+    get() = extras?.getString("uuid")
 
 val MediaMetadata.providerId: String?
     get() = extras?.getString("providerId")
 
 val MediaMetadata.providerType: ProviderType?
-    get() = extras?.getString("providerType")?.let{ ProviderType.valueOf(it) }
+    get() = extras?.getInt("providerType")?.let{ ProviderType(it) }
 
 val MediaMetadata.favorite: Boolean?
     get() = extras?.getBoolean("userFavorite")
@@ -395,3 +399,13 @@ val MediaMetadata.artists: List<MediaModel.Artist>?
 fun MediaMetadata.getProvider(): MediaProvider? {
     return MediaProviderManager.getProvider(extras?.getString("providerId")?:"")
 }
+
+@OptIn(ExperimentalUuidApi::class)
+fun MediaItem.makeUnique(): MediaItem =
+    buildUpon().setMediaMetadata(
+        mediaMetadata.buildUpon().setExtras(
+            (mediaMetadata.extras?.let { Bundle(it) } ?:Bundle()).apply {
+                putString("uuid", Uuid.generateV7().toString())
+            }
+        ).build()
+    ).build()
