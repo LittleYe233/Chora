@@ -505,7 +505,13 @@ class ChoraMediaLibraryService : MediaLibraryService() {
         // volatile target updates only: no ExoPlayer recreation, so slider changes take
         // effect in real time without interrupting playback.
         serviceMainScope.launch {
-            playbackSettingsManager.eqEnabledFlow
+            // Audio offload takes precedence over the equalizer: while offload is enabled the
+            // processors stay disabled, so equalizer settings are ignored even when a format
+            // falls back to PCM playback. They only run when offload is switched off.
+            combine(
+                playbackSettingsManager.eqEnabledFlow,
+                playbackSettingsManager.audioOffloadEnabled
+            ) { eqEnabled, offloadEnabled -> eqEnabled && !offloadEnabled }
                 .distinctUntilChanged()
                 .collect { enabled ->
                     // Master switch: the same value drives both processors so the preamp
