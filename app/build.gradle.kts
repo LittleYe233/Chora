@@ -56,6 +56,7 @@ android {
         applicationId = "com.craftworks.music"
         minSdk = 24
         targetSdk = 37
+        compileSdkMinor = 2
         versionCode = if (isReleaseTask) {
             // x.y.z -> xyz000 + patch
             (baseVersionCode * 1000) + patchVersionCode

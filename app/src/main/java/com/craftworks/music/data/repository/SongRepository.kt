@@ -12,12 +12,14 @@ import com.craftworks.music.data.model.MediaQuery
 import com.craftworks.music.data.model.ScrobbleEvent
 import com.craftworks.music.data.model.getProvider
 import com.craftworks.music.data.model.id
+import com.craftworks.music.managers.DataRefreshManager
 import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.utils.StringUtils
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.coroutineScope
 import javax.inject.Inject
 import javax.inject.Singleton
+
 
 @Singleton
 class SongRepository @Inject constructor(
@@ -38,12 +40,14 @@ class SongRepository @Inject constructor(
             MediaProviderManager.currentProvider.value?.getSongDetail(songId)?.toMediaItem()
         }
     }
-    
+
+
     suspend fun setSongRating(
         songId: String, rating: Int = 0
     ) {
         providerCall(TAG, Unit) {
             MediaProviderManager.currentProvider.value?.setRating(listOf(songId), rating, LibraryType.SONG)
+            DataRefreshManager.notifyRatingChanged(songId, rating)
             Unit
         }
     }

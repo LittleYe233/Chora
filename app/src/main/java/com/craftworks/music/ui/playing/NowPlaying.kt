@@ -1,6 +1,7 @@
 package com.craftworks.music.ui.playing
 
 import android.content.res.Configuration
+import android.os.Bundle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -36,8 +37,10 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.craftworks.music.R
 import com.craftworks.music.data.model.Screen
+import com.craftworks.music.data.model.favorite
 import com.craftworks.music.managers.settings.OLEDProtectionMode
 import com.craftworks.music.player.ChoraMediaLibraryService
+import com.craftworks.music.player.FavoriteCommands
 import com.craftworks.music.ui.elements.dialogs.RatingDialog
 import com.craftworks.music.ui.playing.tv.TvNowPlaying
 
@@ -129,6 +132,8 @@ fun NowPlayingContent(
 
 
     val playQueueSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val detailsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
     val timePickerState = rememberTimePickerState(initialHour = 0, initialMinute = 0, is24Hour = true)
 
     if (playQueueOpen) {
@@ -144,12 +149,18 @@ fun NowPlayingContent(
     if (detailsOpen) {
         ModalBottomSheet(
             onDismissRequest = { viewModel.setDetailsOpen(false) },
-            sheetState = playQueueSheetState,
+            sheetState = detailsSheetState,
         ) {
             NowPlayingDetails(
-                isStarred = false,
-                currentRating = (metadata?.userRating as? StarRating)?.starRating?.toInt() ?: 0,
-                onOpenRating = { showRatingDialog = true }
+                isFavorite = metadata?.favorite == true,
+                currentRating = (metadata?.overallRating as? StarRating)?.starRating?.toInt() ?: 0,
+                onOpenRating = { showRatingDialog = true },
+                onFavorite = {
+                    if (it)
+                        mediaController?.sendCustomCommand(FavoriteCommands.favorite, Bundle.EMPTY)
+                    else
+                        mediaController?.sendCustomCommand(FavoriteCommands.unfavorite, Bundle.EMPTY)
+                }
             )
             Spacer(modifier = Modifier.height(16.dp))
         }
@@ -179,7 +190,7 @@ fun NowPlayingContent(
 
     if (showRatingDialog)
         RatingDialog(
-            currentRating = (metadata?.userRating as StarRating).starRating.toInt(),
+            currentRating = (metadata?.overallRating as StarRating).starRating.toInt(),
             onDismiss = { showRatingDialog = false },
             onSetRating = { rating ->
                 mediaController?.setRating(StarRating(5, rating.toFloat()))

@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
-import androidx.media3.common.StarRating
 import com.craftworks.music.data.model.LibraryType
 import com.craftworks.music.data.model.MediaQuery
 import com.craftworks.music.data.model.ProviderType
@@ -12,6 +11,8 @@ import com.craftworks.music.data.model.SongListSort
 import com.craftworks.music.data.model.SortOrder
 import com.craftworks.music.data.model.id
 import com.craftworks.music.data.model.providerType
+import com.craftworks.music.data.model.setFavorite
+import com.craftworks.music.data.model.setRating
 import com.craftworks.music.data.providers.media.navidrome.NavidromeMediaProvider
 import com.craftworks.music.data.repository.SongRepository
 import com.craftworks.music.data.repository.StarredRepository
@@ -132,6 +133,44 @@ class SongsScreenViewModel @Inject constructor(
                 _allSongsLoaded.value = false
                 sessionCache.clear()
                 getSongs()
+            }
+        }
+
+        viewModelScope.launch {
+            DataRefreshManager.favoriteChanges.collect { (id, isFavorite) ->
+                val song = _allSongs.value.firstOrNull {
+                    it.mediaMetadata.id == id
+                } ?: _searchResults.value.firstOrNull {
+                    it.mediaMetadata.id == id
+                } ?: return@collect
+
+                val updatedSong = song.setFavorite(isFavorite)
+
+                _allSongs.value = _allSongs.value.map { item ->
+                    if (item.mediaId == song.mediaId) updatedSong else item
+                }
+                _searchResults.value = _searchResults.value.map { item ->
+                    if (item.mediaId == song.mediaId) updatedSong else item
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            DataRefreshManager.ratingChanges.collect { (id, rating) ->
+                val song = _allSongs.value.firstOrNull {
+                    it.mediaMetadata.id == id
+                } ?: _searchResults.value.firstOrNull {
+                    it.mediaMetadata.id == id
+                } ?: return@collect
+
+                val updatedSong = song.setRating(rating)
+
+                _allSongs.value = _allSongs.value.map { item ->
+                    if (item.mediaId == song.mediaId) updatedSong else item
+                }
+                _searchResults.value = _searchResults.value.map { item ->
+                    if (item.mediaId == song.mediaId) updatedSong else item
+                }
             }
         }
     }
@@ -453,29 +492,6 @@ class SongsScreenViewModel @Inject constructor(
         songId: String,
         rating: Int
     ) {
-        val song = _allSongs.value.firstOrNull {
-            it.mediaMetadata.id == songId
-        } ?: _searchResults.value.firstOrNull {
-            it.mediaMetadata.id == songId
-        }
-
-        val maxStars = (song?.mediaMetadata?.userRating as? StarRating)?.maxStars ?: 5
-
-        val updatedSong = song?.buildUpon()?.setMediaMetadata(
-            song.mediaMetadata.buildUpon()
-                .setUserRating(StarRating(maxStars, rating.toFloat()))
-                .build()
-        )?.build()
-
-        if (updatedSong != null) {
-            _allSongs.value = _allSongs.value.map { item ->
-                if (item.mediaId == song.mediaId) updatedSong else item
-            }
-            _searchResults.value = _searchResults.value.map { item ->
-                if (item.mediaId == song.mediaId) updatedSong else item
-            }
-        }
-
         viewModelScope.launch {
             songRepository.setSongRating(songId, rating)
         }
@@ -485,31 +501,6 @@ class SongsScreenViewModel @Inject constructor(
         songId: String,
         favorite: Boolean
     ) {
-        val song = _allSongs.value.firstOrNull {
-            it.mediaMetadata.id == songId
-        } ?: _searchResults.value.firstOrNull {
-            it.mediaMetadata.id == songId
-        }
-
-        val updatedSong = song?.buildUpon()?.setMediaMetadata(
-            song.mediaMetadata.buildUpon()
-                .setExtras(
-                    song.mediaMetadata.extras?.apply {
-                        putBoolean("userFavorite", favorite)
-                    }
-                )
-                .build()
-        )?.build()
-
-        if (updatedSong != null) {
-            _allSongs.value = _allSongs.value.map { item ->
-                if (item.mediaId == song.mediaId) updatedSong else item
-            }
-            _searchResults.value = _searchResults.value.map { item ->
-                if (item.mediaId == song.mediaId) updatedSong else item
-            }
-        }
-
         viewModelScope.launch {
             if (favorite)
                 starredRepository.starItem(listOf(songId), LibraryType.SONG)
